@@ -41,15 +41,17 @@ const GUIDES = {
   GRIDTRANSPARENT118: [366, 460], GRIDPAGING118: [366, 484], GRIDPAGING90: [394, 484],
   GRIDFULLSCROLL: [24, 484], GRIDOSM206: [206, 480],
 };
-// Scenes that config.disable can switch off, and which themes have each one
+// Scenes that config.disable can switch off, and which themes have each one (blackgenre: the black
+// theme with blackStyle "genre")
 const SCENES = {
   movies: ['Movie picks', 'silver black yellow blue'], sports: ['Sports Stop', 'silver yellow blue'], kids: ['Family Faves (kids)', 'silver blue'],
+  moviePicks: ['Movie Picks banner (star ratings)', 'silver'], source: ['Coming up on one channel', 'yellow blue'],
   hdtv: ['HDTV', 'silver blue'], hotlist: ['HOT List', 'silver yellow'], plex: ['Premium movies', 'silver yellow blue'],
   ppv: ['Pay-per-view', 'silver yellow blue'], specials: ['Specials', 'silver'], ondemand: ['On Demand', 'silver blue'],
   hotlistBanner: ['HOT List banner', 'silver'], familyBanner: ['Family Faves banner', 'silver'],
   sportsBanner: ['Sports Stop banner', 'silver'], tvguideBanner: ['TV Guide show banner', 'silver'],
-  group: ['Sponsored group', 'silver'], events: ['Events (Olympics-style)', 'silver'], promo: ['Website promo', 'silver'],
-  espanol: ['Programación en Español', 'silver'],
+  group: ['Sponsored group', 'silver blackgenre blue'], events: ['Events (Olympics-style)', 'silver blue'], promo: ['Website promo', 'silver blackgenre blue'],
+  espanol: ['Programación en Español', 'silver blue'],
   weather: ['Weather', 'silver black yellow blue'], messages: ['Message blocks', 'silver black yellow blue'],
   copyright: ['Copyright line', 'silver black yellow blue'], banner: ['"You\'re watching" bar', 'silver black yellow blue'],
   logo: ['Logo', 'silver black yellow blue'], dateline: ['Date line', 'silver black yellow blue'],
@@ -112,6 +114,10 @@ function validateSettings(body) {
   if (body.blueHeader !== undefined) {
     if (!['times', 'nownext'].includes(body.blueHeader)) return { error: 'blueHeader must be times or nownext' };
     patch.blueHeader = body.blueHeader;
+  }
+  if (body.blackStyle !== undefined) {
+    if (!['gold', 'genre'].includes(body.blackStyle)) return { error: 'blackStyle must be gold or genre' };
+    patch.blackStyle = body.blackStyle;
   }
   if (body.guide !== undefined) {
     const key = String(body.guide || '').toUpperCase().replace(/\s+/g, '');
@@ -218,6 +224,7 @@ function mergeSettings(config, patch) {
   if (patch.logo) out.logo = patch.logo;
   if (patch.guide !== undefined) out.guide = patch.guide;
   if (patch.blueHeader) out.blueHeader = patch.blueHeader;
+  if (patch.blackStyle) out.blackStyle = patch.blackStyle;
   for (const k of ['scrollMode', 'scrollSpeed', 'pageSeconds']) if (patch[k] !== undefined) out[k] = patch[k];
   if (patch.pauses) out.pauses = { ...(config.pauses || {}), ...patch.pauses };
   if (patch.disable) out.disable = patch.disable;
@@ -347,6 +354,7 @@ function startRemote(options) {
         settings: {
           theme: config.theme || 'silver',
           blueHeader: config.blueHeader === 'nownext' ? 'nownext' : 'times',
+          blackStyle: config.blackStyle === 'genre' ? 'genre' : 'gold',
           logo: config.logo === 'custom' && !(config.logoFile && fs.existsSync(path.join(root, config.logoFile))) ? 'network' : config.logo || 'network',
           guide: typeof config.guide === 'string' ? config.guide.toUpperCase().replace(/\s+/g, '') : '',
           customGuide: !!config.guide && typeof config.guide === 'object',

@@ -23,17 +23,18 @@ const lineup = [
   ['KLJB', 11, [show('The Orville', 60), show("FOX 18 Nine O'Clock News", 30, { isNew: true, cc: true, hd: true }), show('Fox 18 News at 9:30')]],
   ['IPTV', 12, [show('In Situ: Impressions'), show('Elizabeth Murray: American Masters', 90, { rating: 'TV-PG', cc: true })]],
   ['TBS', 13, [movie('Night of the Lantern', '2016', 180, 'PG-13', ['Dana Reyes', 'Cole Whitman'],
-    'A lighthouse keeper and a stranded pilot race to restore the only signal on the coast before the worst storm in a century arrives.')]],
-  ['SHO', 15, [movie('Sweet Marigold', '2017', 95, 'R', ['Jon Avery', 'Christine Vale'], 'A florist returns home.'),
-    movie('Crossing', '2000', 145, 'R', ['Luis Ortega'], 'Three couriers, one border.')]],
+    'A lighthouse keeper and a stranded pilot race to restore the only signal on the coast before the worst storm in a century arrives.'),
+  { ...movie('Paper Harbor', '2011', 90, 'PG', ['Mina Cross'], 'A mapmaker finds a town that is not on the map.'), stars: { Critics: '2/4', Viewers: '4/5' } }]],
+  ['SHO', 15, [{ ...movie('Sweet Marigold', '2017', 95, 'R', ['Jon Avery', 'Christine Vale'], 'A florist returns home.'), stars: { 'TV Guide': '3/4', Viewers: '3/4', Critics: '2/4' } },
+    { ...movie('Crossing', '2000', 145, 'R', ['Luis Ortega'], 'Three couriers, one border.'), stars: { 'TV Guide': '4/4' } }]],
   ['HBO', 17, [show('Drew Michael', 60), show('Real Time', 60, { rating: 'TV-MA', isNew: true })]],
   ['ESPN', 26, [sport('MLB Baseball', 'Chicago Cubs at St. Louis Cardinals', 180), show('SportsCenter', 60)]],
   ['DISNEY', 28, [show('Stuck in the Middle', 40, { rating: 'TV-G', category: 'Children' }), show("Bunk'd", 25, { category: 'Children' }), show("Bunk'd", 25, { category: 'Children' })]],
   ['TOON', 32, [show('American Dad!', 30, { rating: 'TV-14 LV' }), show("Bob's Burgers", 30, { rating: 'TV-PG' })]],
   ['HIST', 37, [show('Ancient Aliens: Declassified', 60), show('In Search Of', 60)]],
   ['UNIV', 40, [show('Noticias Univision', 30), show('Amor Eterno', 60)]],
-  ['TVGN', 46, [show('Look-A-Like', 30, { isNew: true }), show('Hollywood on Set', 30)]],
-  ['FOOD', 50, [show('Holiday Baking Championship', 60, { isNew: true, category: 'Special' })]],
+  ['TVGN', 46, [show('Look-A-Like', 30, { isNew: true, desc: 'Fans get a star makeover.' }), show('Hollywood on Set', 30, { desc: 'Behind the scenes of new movies.' })]],
+  ['FOOD', 50, [show('Holiday Baking Championship', 60, { isNew: true, category: 'Special' }), show('Kitchen Shortcuts for Busy Weeknights', 30, { short: 'Kitchen Shortcuts' }), show('Holiday Baking Championship', 60, { isNew: true, category: 'Special' })]],
   ['PPV1', 100, [{ ...movie('Midnight Express Lane', '2025', 120, 'R', ['Ava Cole', 'Tom Reyes'], 'Two drivers, one last run.'), category: 'Pay-Per-View' }]],
 ];
 
@@ -47,6 +48,7 @@ for (const [name, , shows] of lineup) {
     const s = shows[i % shows.length];
     xml += `  <programme channel="${name}" start="${stamp(t)}" stop="${stamp(t + s.mins * M)}">`
       + `<title>${esc(s.title)}</title>`
+      + (s.short ? `<title>${esc(s.short)}</title>` : '')
       + (s.sub ? `<sub-title>${esc(s.sub)}</sub-title>` : '')
       + (s.desc ? `<desc>${esc(s.desc)}</desc>` : '')
       + (s.actors ? `<credits>${s.actors.map((a) => `<actor>${esc(a)}</actor>`).join('')}</credits>` : '')
@@ -54,6 +56,7 @@ for (const [name, , shows] of lineup) {
       + (s.category ? `<category>${s.category}</category>` : '')
       + (s.category === 'Pay-Per-View' ? '<category>Movie</category>' : '')
       + (s.rating ? `<rating><value>${s.rating}</value></rating>` : '')
+      + Object.entries(s.stars || {}).map(([system, value]) => `<star-rating system="${system}"><value>${value}</value></star-rating>`).join('')
       + (s.hd ? '<video><quality>HDTV</quality></video>' : '')
       + (s.isNew ? '<new />' : '')
       + (s.cc ? '<subtitles type="teletext" />' : '')

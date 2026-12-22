@@ -99,8 +99,10 @@ const GUIDE_NAMES = {
 };
 const THEME_GUIDE = { silver: [240, 460], black: [366, 456], yellow: [252, 484], blue: [252, 484] };
 
+const themeGuide = (theme) => (theme === 'black' && $('black-style').value === 'genre' ? [366, 484] : THEME_GUIDE[theme] || [240, 460]);
+
 function guideLines(key, theme) {
-  if (!key) return THEME_GUIDE[theme] || [240, 460];
+  if (!key) return themeGuide(theme);
   if (key === 'GRID' && theme === 'black') return [322, 448];
   return state.guides[key];
 }
@@ -123,7 +125,7 @@ function renderLayout() {
   const theme = state.settings.theme;
   const def = document.createElement('option');
   def.value = '';
-  const [t0, b0] = THEME_GUIDE[theme] || [240, 460];
+  const [t0, b0] = themeGuide(theme);
   def.textContent = `Theme default (lines ${t0}-${Math.min(480, b0)})`;
   sel.append(def);
   for (const [key, [top, bottom]] of Object.entries(state.guides)) {
@@ -142,7 +144,8 @@ function renderLayout() {
   const box = $('scenes');
   box.replaceChildren();
   for (const [key, [label, themes]] of Object.entries(state.scenes)) {
-    const has = themes.split(' ').includes(theme);
+    const list = themes.split(' ');
+    const has = list.includes(theme) || (theme === 'black' && $('black-style').value === 'genre' && list.includes('blackgenre'));
     const col = document.createElement('div');
     col.className = 'col';
     const wrap = document.createElement('div');
@@ -183,6 +186,7 @@ function renderScroll() {
 
 function renderSettings() {
   const { video, weather, theme } = state.settings;
+  $('black-style').value = state.settings.blackStyle || 'gold';
   $('video-url').value = video.url || '';
   $('video-fit').value = video.fit || 'cover';
   $('video-letterbox').checked = video.letterbox !== false;
@@ -329,7 +333,7 @@ $('theme-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const picked = document.querySelector('input[name=theme]:checked');
   if (picked) {
-    save('Theme', { theme: picked.value, blueHeader: $('blue-header').value },
+    save('Theme', { theme: picked.value, blueHeader: $('blue-header').value, blackStyle: $('black-style').value },
       `Theme set to ${(THEME_INFO[picked.value] || [picked.value])[0]}`);
   }
 });

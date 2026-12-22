@@ -21,6 +21,8 @@ let pos = 0;      // index in `pass` of the next row to append
 let turn = 0;     // counts passes, to rotate the summaries
 let scrollY = 0;
 let pageAge = 0;
+const lastShown = new Map(); // title -> when a summary last showed it, so summaries take turns
+let shownCount = 0;
 let headerKey = '';   // which bar the header shows (see keyOf)
 let weather = null;   // summary from lib/weather.js, or null when there is none to show
 let holdUntil = 0;    // the scroll stands still until this time (performance.now())
@@ -40,12 +42,12 @@ const PAUSE_DEFAULTS = {
   // hold_hdr_chg: when the scene's tab takes over the header
   headerChange: {
     movies: true, specials: true, kids: true, ondemand: true, group: true,
-    hotlistBanner: true, familyBanner: true, sportsBanner: true, tvguideBanner: true,
+    hotlistBanner: true, familyBanner: true, sportsBanner: true, tvguideBanner: true, moviePicks: true,
   },
   // hold_full_set: when the whole scene has come into view
   fullSet: {
     movies: true, specials: true, kids: true,
-    hotlistBanner: true, familyBanner: true, sportsBanner: true, tvguideBanner: true,
+    hotlistBanner: true, familyBanner: true, sportsBanner: true, tvguideBanner: true, moviePicks: true,
   },
 };
 let P = PAUSE_DEFAULTS;
@@ -296,7 +298,8 @@ function channelRow(channel) {
   row.append(box);
 
   const built = Layout.cells(channel.programmes, windowStart).map((cell) => {
-    const kind = T.expands ? Layout.genre(cell.programme) : '';
+    const genre = T.expands ? Layout.genre(cell.programme) : '';
+    const kind = T.cellGenre ? T.cellGenre(genre) : genre;
     const node = el('div', `cell${cell.before ? ' before' : ''}${cell.after ? ' after' : ''}${kind ? ` ${kind}` : ''}`);
     node.style.left = `${T.channelWidth + cell.col * T.columnWidth}px`;
     node.style.width = `${cell.span * T.columnWidth}px`;
@@ -364,8 +367,10 @@ function sizeMessage(node) {
 function summaryRow(item) {
   const node = el('div', `summary ${item.kind}`);
   const text = el('div', 'text');
-  for (const part of Layout.summaryText(item.kind, item.entry, !T.expands)) {
+  const words = item.kind === 'source' ? T.sourceText || 'source' : item.kind;
+  for (const part of Layout.summaryText(words, item.entry, T.plainSummaries || !T.expands, now())) {
     if (typeof part === 'string') text.append(part, gap());
+    else if (part.badge && T.images.summaryBadge) text.append(img(T.images.summaryBadge(part.badge)), gap());
     else if (part.badge) text.append(badge(part.badge, Layout.genre(item.entry.programme) || 'plain'), gap());
     else if (part.br) text.append(el('br'));
     else if (part.title) {
@@ -400,9 +405,11 @@ function sizeSummary(node, item) {
   text.style.maxHeight = `${lines * line}px`;
 }
 
+// The stored grd_vw_*_title_bar_text settings, except specials (theirs reads "Big Events on This
+// Month", with a word missing) and sports (the header text of the SportsStop scene).
 const SUMMARY_TITLES = {
-  movies: 'Movie Picks', sports: 'Sports Stop', kids: 'Family Faves', hdtv: 'HDTV', hotlist: 'HOT List',
-  plex: 'Premium Movies', ppv: 'Pay-Per-View', specials: 'Specials', ondemand: 'On Demand',
+  movies: 'Movies Coming Up on Digital Cable', sports: 'Sports Stop', kids: 'FAMILY FAVES', hdtv: 'HDTV Summary', hotlist: 'HOT List',
+  plex: 'Premium Movies', ppv: 'Summary of Digital PPV', specials: 'Specials', ondemand: 'Available ON DEMAND', moviePicks: 'Movie Picks',
   // the banner tabs below are the literal header texts stored in the database
   hotlistBanner: 'HOT List', familyBanner: 'FAMILY FAVES', sportsBanner: 'SPORTS STOP', tvguideBanner: 'TV Guide Network',
   promo: 'Visit us online at www.tvgn.tv', espanol: 'Programación en Español',
@@ -410,14 +417,16 @@ const SUMMARY_TITLES = {
 const SUMMARY_COLORS = {
   movies: 'purple', sports: 'green', kids: 'family', hdtv: 'grey', hotlist: 'hotlist', plex: 'purple', ppv: 'purple',
   specials: 'purple', ondemand: 'purple', hotlistBanner: 'hotlist', familyBanner: 'family', sportsBanner: 'green',
-  tvguideBanner: 'red', events: 'olympics', group: 'sponsored', promo: 'red',
+  moviePicks: 'purple', source: 'purple', tvguideBanner: 'red', events: 'olympics', group: 'sponsored', promo: 'red',
 };
-const DEFAULT_SCENES = ['movies', 'hotlistBanner', 'sports', 'familyBanner', 'kids', 'sportsBanner', 'hotlist', 'plex',
-  'tvguideBanner', 'ppv', 'specials', 'ondemand', 'group', 'events', 'promo', 'espanol'];
+const DEFAULT_SCENES = ['movies', 'hotlistBanner', 'sports', 'familyBanner', 'kids', 'moviePicks', 'sportsBanner', 'hotlist', 'plex',
+  'tvguideBanner', 'ppv', 'source', 'specials', 'ondemand', 'group', 'events', 'promo', 'espanol'];
 const TVGS_SHOWS = ['25things', 'bitesize', 'closeup', 'fashionteam', 'flicks', 'hollywoodonset', 'idolchat', 'infanity',
   'lookalike', 'opencall', 'readysetchange', 'realitychat', 'seeingstars', 'squareoff', 'starsfirstjob', 'sushitv',
   'the411', 'trapped', 'tvcandy', 'tvguidespecials', 'tvwatercooler', 'watchthis', 'whatsondvd'];
 const FAMILY_ART = { pre: 'preschool', kids: 'kids', tween: 'tweens', teen: 'teens', fam: 'family' };
+
+let sourceTurn = 0; // which of summaries.source is next
 
 /** The rows of one scene (summary or banner), or none when it has nothing to show. */
 function summaryItems(kind) {
@@ -425,9 +434,15 @@ function summaryItems(kind) {
   const title = (opts.titles || {})[kind] || (T.titles || {})[kind] || SUMMARY_TITLES[kind];
   const color = SUMMARY_COLORS[kind];
   const tab = (text = title) => ({ type: 'tab', color, text });
-  const entries = (k, max) => Layout.summaryEntries(k, data.channels, windowStart, max, opts);
+  const entries = (k, max) => Layout.summaryEntries(k, data.channels, windowStart, max, { ...opts, lastShown });
   const rows = (k) => (e) => ({ type: 'summary', kind: k, entry: e });
-  const spot = (k, e, file, height) => (e ? [tab(), { type: 'banner-scene', kind: k, entry: e, file, height }] : []);
+  // Spotlight banners: the scene's title picture, then a banner for each of up to five programmes
+  const most = Math.min(5, Math.max(1, Math.round(Number(opts.banners) || 5)));
+  const spots = (k, header, height, file) => {
+    const list = entries(kind, most);
+    return list.length ? [tab(), { type: 'summary-bar', file: header, height },
+      ...list.map((entry) => ({ type: 'banner-scene', kind: k, entry, file: file(entry.programme), height }))] : [];
+  };
 
   switch (kind) {
     case 'sports': {
@@ -457,21 +472,31 @@ function summaryItems(kind) {
       return titles.length ? [tab(), { type: 'ondemand', titles }] : [];
     }
     case 'hotlistBanner':
-      return spot('hotlist', entries('hotlist', 1)[0], 'grd_hl_bkg.png', 100);
-    case 'familyBanner': {
-      const e = entries('kids', 1)[0];
-      return spot('family', e, e && `grd_ff_bkg_${FAMILY_ART[Layout.kidsAge(e.programme)]}.png`, 100);
-    }
-    case 'sportsBanner': {
-      const e = entries('sports', 1)[0];
-      return spot('sports', e, e && `grd_sps_bkg_${Layout.sportsArt(e.programme)}.png`, 70);
+      return spots('hotlist', 'grd_hl_hdr_banner.png', 100, () => 'grd_hl_bkg.png');
+    case 'familyBanner':
+      return spots('family', 'grd_ff_hdr_banner.png', 100, (p) => `grd_ff_bkg_${FAMILY_ART[Layout.kidsAge(p)]}.png`);
+    case 'moviePicks':
+      return spots('moviepicks', 'grd_mp_hdr_banner.png', 100, () => 'grd_mp_bkg.png');
+    case 'sportsBanner':
+      return spots('sports', 'grd_sps_hdr_banner.png', 70, (p) => `grd_sps_bkg_${Layout.sportsArt(p)}.png`);
+    case 'source': {
+      // one channel a turn; channels with nothing coming up are passed over
+      const channels = Array.isArray(opts.source) ? opts.source : [];
+      for (let i = 0; i < channels.length; i++) {
+        const list = Layout.sourceEntries(data.channels, channels[(sourceTurn + i) % channels.length], now());
+        if (!list.length) continue;
+        const { name, number } = list[0].channel;
+        return [{ ...tab(`${name}${number ? ` on channel ${number}` : ''}`), source: sourceTurn + i + 1 }, ...list.map(rows('source'))];
+      }
+      return [];
     }
     case 'tvguideBanner': {
       if (!opts.tvguideChannel) return [];
-      const e = Layout.onChannel(data.channels, opts.tvguideChannel, now());
-      const key = e && e.programme.title.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const show = e && TVGS_SHOWS.find((k) => key.includes(k) || k.includes(key));
-      return spot('tvguide', e, e && `grd_tvgs_bkg_${show || 'tvgn'}.png`, 100);
+      const e = Layout.bannerShow(data.channels, opts.tvguideChannel, now());
+      if (!e) return [];
+      const key = e.programme.title.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const show = TVGS_SHOWS.find((k) => key.includes(k) || k.includes(key));
+      return [tab(), { type: 'banner-scene', kind: 'tvguide', entry: e, file: `grd_tvgs_bkg_${show || 'tvgn'}.png`, height: 100 }];
     }
     case 'group': {
       const g = opts.group || {};
@@ -521,7 +546,7 @@ function fillParts(target, parts) {
   return target;
 }
 
-/** HOT List / FAMILY FAVES / SPORTS STOP / TV Guide banners: "Ch 26" bottom left, text from x=190. */
+/** HOT List / FAMILY FAVES / Movie Picks / SPORTS STOP / TV Guide banners: "Ch 26" bottom left, text from x=190. */
 function bannerScene(item) {
   const node = el('div', `bannerscene ${item.kind}`);
   node.style.height = `${item.height}px`;
@@ -625,7 +650,7 @@ function buildPass() {
   list.push(...summaries());
   if (weather && !off('weather')) list.push({ type: 'weather' }, { type: 'weather-panel' });
   if (config.scrollMode === 'page') return list;
-  if (config.footer && !off('copyright')) list.push({ type: 'footer', text: config.footer });
+  if (config.footer && !off('copyright')) list.push({ type: 'footer', text: config.footer.replace(/@year/g, new Date(now()).getFullYear()) });
   if (config.message && !off('banner')) list.push({ type: 'banner' });
   // an uploaded logo shows in every theme (Gold had no logo panel of its own); "none" leaves it out
   const customLogo = config.logo === 'custom' && config.logoFile;
@@ -649,6 +674,8 @@ function nextItem() {
 function append(item) {
   let node;
   let pending;
+  if (item.entry) lastShown.set(Layout.titleKey(item.entry.programme), ++shownCount);
+  if (item.source) sourceTurn = item.source;
   if (item.type === 'channel') {
     pending = channelRow(item.channel);
     node = pending.row;
@@ -853,10 +880,12 @@ function preloadArt() {
     : T.images.weatherIcon
     ? ['wthrcell3_sx6.png', T.images.timebar, T.images.banner, T.images.titleBar.file, T.images.logo.file,
       ...['movie', 'sports', 'dmp', 'dppv', 'sbs'].map((k) => `ps_${k}_summary_sx2.png`)]
+    : T.images.summaryBadge
+    ? [T.images.tab('purple'), 'weather_bkg_tvgn.png', 'weather_bkg_generic.png', ...['movies', 'sports'].map((k) => T.images.cell(k, 3, 2, true))]
     : T.expands
     ? ['ng_family_header_text_sx1.png', 'ng_green_header_text_sx1.png', 'weather_bkg_tvgn.png', 'weather_bkg_generic.png',
       ...['purple', 'green', 'family', 'grey', 'hotlist', 'olympics', 'red', 'sponsored'].map(T.images.tab),
-      'ng_sbs_summary_sx1.png', 'ng_hotlist_header_text_sx1.png', 'grd_hl_bkg.png', 'win_olymp_events.png',
+      'ng_sbs_summary_sx1.png', 'ng_hotlist_header_text_sx1.png', 'grd_hl_bkg.png', 'grd_mp_bkg.png', ...['hl', 'ff', 'mp', 'sps'].map((k) => `grd_${k}_hdr_banner.png`), 'win_olymp_events.png',
       ...['pre', 'kids', 'tween', 'teen', 'fam'].map((a) => `ng_family_${a}_summary_sx1.png`)]
     : [T.images.tab('purple'), 'weather_bkg_tvgn.png', 'weather_bkg_generic.png'];
   art = files.map((file) => img(file));
@@ -873,6 +902,7 @@ function preloadBadges() {
       .map((r) => `rating_white_${r}.png`)];
   // both shades where the theme has black badges for its yellow cells
   badges = [...files.map((f) => T.images.badge(f, 'plain')), ...files.map((f) => T.images.badge(f, 'movies'))]
+    .concat(T.images.summaryBadge ? files.filter((f) => !/rating_white_[dlsvf]+\.png$/.test(f)).map(T.images.summaryBadge) : [])
     .filter((f, i, all) => f && all.indexOf(f) === i).map((file) => img(file));
   return Promise.all(badges.map((node) => node.decode().catch(() => {})));
 }
@@ -897,6 +927,9 @@ async function reload() {
   if ((config.theme === 'yellow' || config.theme === 'blue') && config.message === "You're watching TV Guide Network") {
     config.message = "You're watching TV Guide Channel";
   }
+  // the black grid with purple movies and green sports (GRID366)
+  const blackGenre = config.theme === 'black' && config.blackStyle === 'genre';
+  if (blackGenre) T = { ...T, ...T.genre, images: { ...T.images, ...T.genre.images } };
   // satellite (Dish/DirecTV) header: "Now / Next / Later" baked into the bar, clock in ET
   if (config.theme === 'blue' && config.blueHeader === 'nownext') {
     T.images = { ...T.images, timebar: 'hgnd_tab_header_timebox_full_dtv.png' };
@@ -915,6 +948,7 @@ async function reload() {
   BAR = T.bar;
   document.body.classList.add(`theme-${THEMES[config.theme] ? config.theme : 'silver'}`);
   document.body.classList.toggle('nownext', !!T.nowNext);
+  document.body.classList.toggle('genre', blackGenre);
   if (T.images.background) root0().setProperty('--grid-background', `url('${IMG}${T.images.background}')`);
   const images = T.images;
   const root = document.documentElement.style;

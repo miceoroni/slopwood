@@ -1,6 +1,9 @@
 'use strict';
 // The two looks, as stored in the original guide database.
 //   silver: TV Guide Network/Pop "Digital Niche" grid (GRID240): 720x240 video, grid [0,240,720,460].
+//   black:  (blackStyle "genre") GRID366 of the same Channel OSG package, last changed January 2012: the
+//           "bg" art set, 720x366 video, grid [0,366,720,484], 48-line rows with purple movies and green
+//           sports. It is THEMES.black.genre, laid over the Gold look below.
 //   black:  TV Guide Network 2010 "Gold" package (GRID SCROLLING118): 720x366 video, grid [0,366,720,456].
 //   yellow: TV Guide Channel's "yellow grid" (packagesetup15, Hollywood with ps_ art, (c) 1999-2000).
 //           That package carries no database, so sizes come from the artwork itself (34-line header,
@@ -24,7 +27,7 @@ const THEMES = {
     messageHeights: [32, 48, 72, 94, 114, 136],
     expands: true,       // taller movie/sports rows and genre colours
     summaries: ['movies', 'sports', 'kids', 'hdtv', 'hotlist', 'plex', 'ppv', 'specials', 'ondemand', 'hotlistBanner',
-      'familyBanner', 'sportsBanner', 'tvguideBanner', 'group', 'events', 'promo', 'espanol'],
+      'familyBanner', 'moviePicks', 'sportsBanner', 'tvguideBanner', 'group', 'events', 'promo', 'espanol'],
     logo: true,          // the logo panel in the station break
     logoHeight: 116,
     clock: (t) => `${Layout.shortTime(t)}m`,
@@ -89,6 +92,38 @@ const THEMES = {
       message: (lines) => `og_message_channel_sx${lines}.png`,
       badge: (file) => `og_${file.replace(/^rating_white_/, 'rating_')}`,
     },
+    // What GRID366 changes. Header, clock and tabs stay Gold's (ognd_tab_*); the Normal style's
+    // bkgnd-bitmap-key "bg" gives the cells, channel boxes, messages and bars the bg art.
+    genre: {
+      gridHeight: 114,      // [366, 484], cut at the frame's last line
+      rowHeight: 48,
+      messageLine: 20,
+      messageHeights: [32, 48, 72, 94, 114, 136],
+      summaryLine: 18,
+      summaryHeights: [18, 36, 54, 72],
+      expands: true,
+      expandKinds: ['movies', 'sports'],
+      cellGenre: (g) => ({ movies: 'movies', ppv: 'movies', sports: 'sports' }[g] || ''), // no ppv or family bg art
+      plainSummaries: true, // its Condensed Movie Summary is Gold's: og art, og badges, DIN Medium 18
+      summaries: ['movies', 'group', 'promo'],
+      logo: true,
+      logoHeight: 72,
+      images: {
+        channel: 'bg_channel_box_fixed.png',
+        // bg_movies_expanded_program_3x2 and 3x3 were left plain black, unlike the taller movie art
+        // and all the sports art: use the 48-line movie cell and the 3x4 one, stretched, instead
+        cell: (kind, span, lines, expanded) => (expanded && !(kind === 'movies' && lines === 2)
+          ? `bg_${kind}_expanded_program_3x${kind === 'movies' ? Math.max(4, lines) : lines}.png`
+          : `bg_${kind ? `${kind}_` : ''}grid_program_${span}x2.png`),
+        left: 'bg_white_leftarrow.png',
+        right: 'bg_white_rightarrow.png',
+        dateline: 'bg_dateline_sx1.png',
+        footer: 'bg_copyright_sx1.png',
+        message: (lines) => `bg_message_channel_sx${lines}.png`,
+        badge: (file) => file,
+        summaryBadge: (file) => `og_${file.replace(/^rating_white_/, 'rating_')}`,
+      },
+    },
   },
   // TV Guide Channel's blue grid (c. 2004-2007): the "hg" art set, styled as the guide database's
   // PCTV, Dish and DirecTV packages: GRID [0,252,720,484], 24-line header with the clock in
@@ -115,7 +150,7 @@ const THEMES = {
     cellLine: 20,
     maxLines: 6,
     fixedSummaries: false,
-    summaries: ['movies', 'sports', 'kids', 'hdtv', 'plex', 'ppv', 'ondemand'],
+    summaries: ['movies', 'sports', 'kids', 'hdtv', 'plex', 'ppv', 'ondemand', 'source', 'group', 'events', 'promo', 'espanol'],
     titles: { plex: 'Movies on Digital Cable' }, // DigitalPlexHeader
     logo: true,
     logoHeight: 116,
@@ -130,9 +165,12 @@ const THEMES = {
       titleBar: { file: 'hg_header_text_sx1.png', height: 47 },
       summary: (kind, p, lines) => {
         const g = Layout.genre(p);
-        const art = { movies: 'movie', sports: 'sports', kids: 'family', hdtv: 'dngrid', plex: 'dmp', ppv: 'dppv', ondemand: 'vod' }[kind]
+        // Source Summary: a grid, dmp (movies) or sports row by the programme's genre
+        if (kind === 'source') return `hg_${g === 'movies' || g === 'ppv' ? 'dmp' : g === 'sports' ? 'sports' : 'grid'}_summary_sx${lines}.png`;
+        const art = { movies: 'movie', sports: 'sports', kids: 'family', plex: 'dmp', ppv: 'dppv', ondemand: 'vod' }[kind]
           || (g === 'movies' ? 'movie' : g === 'sports' ? 'sports' : g === 'family' ? 'family' : 'grid');
-        return `hg_${art}_summary_sx${Math.min(art === 'dngrid' ? 5 : 6, Math.max(1, lines))}.png`;
+        // (hg_dngrid, the satellite packages' HDTV art, has the Dish logo where the text goes)
+        return `hg_${art}_summary_sx${Math.min(6, Math.max(1, lines))}.png`;
       },
       clock: 'hgnd_tab_clock_fixed.png',
       channel: 'hg_channel_box_fixed.png',
@@ -170,7 +208,8 @@ const THEMES = {
     cellLine: 26,          // Humanist 777 Bold 22 (the Gold style); captures show ~26.7 a line
     maxLines: 7,
     fixedSummaries: false, // no 100-line HOT List / kids art in this package
-    summaries: ['movies', 'sports', 'plex', 'ppv', 'hotlist'],
+    summaries: ['movies', 'sports', 'plex', 'ppv', 'hotlist', 'source'],
+    sourceText: 'sourceGold', // its Source Summary has its own template
     // header texts stored in the Gold package (DigitalPPVHeader, DigitalPlexHeader, TVGC_WeatherHeader)
     titles: { plex: 'Movies on Digital Cable', ppv: 'Summary of Digital PPV Channels' },
     weatherTitle: 'Local Weather',
@@ -188,7 +227,7 @@ const THEMES = {
       titleBar: { file: 'ps_header_text_sx1.png', height: 36 },
       summary: (kind, p, lines) => {
         const g = Layout.genre(p);
-        const art = { movies: 'movie', sports: 'sports', plex: 'dmp', ppv: 'dppv', hotlist: 'sbs' }[kind]
+        const art = { movies: 'movie', sports: 'sports', plex: 'dmp', ppv: 'dppv', hotlist: 'sbs', source: 'sbs' }[kind]
           || (g === 'movies' ? 'movie' : g === 'sports' ? 'sports' : g === 'ppv' ? 'dppv' : 'movie');
         return `ps_${art}_summary_sx${Math.min(7, Math.max(2, lines))}.png`;
       },

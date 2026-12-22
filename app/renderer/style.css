@@ -287,3 +287,27 @@ body.enhanced #video-status { left: 110px; width: 500px; }
 .theme-silver .channel .name, .theme-blue .channel .name { letter-spacing: 0; }
 .theme-silver #clock { top: 3px; }
 
+
+/* ---- black, blackStyle "genre": GRID366 --------------------------------------------------------
+   Header and clock as Gold's. Cells: DIN Bold 19, 236, line-spacing -8, a 1-pixel 22,24,26 shadow
+   (extrusion-offset "1 1"). Channel box: DIN Black 20 over DIN Bold 19 from x=57, in 187,182,182. */
+.theme-black.genre .cell .text { left: 6px; right: 12px; top: -3px; bottom: 0; color: rgb(236 236 236);
+  font: 19px/20px 'GuideDIN', sans-serif; text-shadow: 1px 1px 0 rgb(22 24 26); }
+.theme-black.genre .cell .lines { max-height: none; }
+.theme-black.genre .cell.before .text { left: 20px; }
+.theme-black.genre .cell.after .text { right: 19px; }
+.theme-black.genre .cell .lines img { height: 20px; margin: -3px 0; }
+.theme-black.genre .cell .arrow { top: calc(50% - 24px); height: 48px; }
+.theme-black.genre .cell .arrow.left { left: 4px; }
+.theme-black.genre .cell .arrow.right { right: 4px; }
+.theme-black.genre .channel { display: block; padding: 0; text-align: center; }
+.theme-black.genre .channel div { position: absolute; left: 57px; width: 105px; margin: 0; }
+.theme-black.genre .channel .name { font: 20px/20px 'GuideDINBlack', sans-serif; }
+.theme-black.genre .channel .number { font: 19px/20px 'GuideDIN', sans-serif; letter-spacing: 1px; }
+.theme-black.genre .message .text { font: 19px/20px 'GuideDIN', sans-serif; color: rgb(236 236 236); text-shadow: 1px 1px 0 rgb(22 24 26); }
+.theme-black.genre .bar { font-size: 19px; color: rgb(236 236 236); text-shadow: 1px 1px 0 rgb(22 24 26); }
+
+/* MovieScore strips (grd_mp_rating_*, 100x20) sit side by side on their own line */
+.bannerscene.moviepicks img[src*='grd_mp_rating'] { margin: 1px 6px 0 0; }
+/* Dish/DirecTV/PCTV Sponsored Group: on the grid's own background */
+.theme-blue .groupscene { background: var(--grid-background) 0 0; }
