@@ -5,6 +5,7 @@ custom
 app
 .github
 test
+docs
 *.before-move
 *.broken
 xmltv.xml

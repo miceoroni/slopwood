@@ -1,5 +1,5 @@
 # The guide in a container: it runs on a virtual 720x480 screen, and docker/stream.js sends that
-# screen and its sound out over HTTP. See "Docker" in README.md.
+# screen and its sound out over HTTP. See docs/docker.md.
 
 FROM node:24-slim AS build
 WORKDIR /app
