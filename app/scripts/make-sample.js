@@ -3,7 +3,7 @@
 // unless run with --force.
 const fs = require('fs');
 const path = require('path');
-const out = path.join(__dirname, '..', 'xmltv.xml');
+const out = path.join(process.env.GUIDE_DATA || path.join(__dirname, '..'), 'xmltv.xml');
 if (fs.existsSync(out) && !process.argv.includes('--force')) {
   console.error('xmltv.xml already exists; use "npm run sample -- --force" to replace it.');
   process.exit(1);

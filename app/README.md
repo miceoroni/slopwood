@@ -14,6 +14,50 @@ No file handy? `npm run sample` writes a demo one around the current time.
 
 `F` or `F11` toggles full screen, `Esc` leaves it, `M` mutes the video.
 
+## Docker
+
+The guide can run in a container, with no desktop on the machine. It runs on a virtual 720x480
+screen, and the container sends that screen and its sound out as a stream.
+
+    docker compose up -d --build
+
+| Open | For |
+|---|---|
+| `http://<docker host>:8090/` | watching the guide in a browser (starts muted; unmute with the player's controls) |
+| `http://<docker host>:8090/guide.ts` | MPEG-TS for VLC, IPTV apps and tuners |
+| `http://<docker host>:8090/guide.m3u8` | the same as HLS |
+| `http://<docker host>:8080/` | the remote control page |
+
+The stream has no password, so publish port 8090 only on a network you trust. The remote page's
+password is set as usual (see Remote control).
+
+**Your files** are in `guide-data/` next to `docker-compose.yml`: `config.json`, `messages.json`,
+`xmltv.xml` and `custom/`. The first start creates the two `.json` files. They stay when the image
+is rebuilt. To bring settings from an existing install, copy its files there before the first start.
+For listings, copy an `xmltv.xml` in, use any source on the remote page, or make a demo one:
+
+    docker compose exec -u guide guide node scripts/make-sample.js
+
+On Docker Desktop (Windows, macOS) the guide may not notice a file changed from outside the
+container; press **Refresh listings** on the remote page.
+
+**Video input** comes in on UDP port 6767 of the Docker host. `video.url` has to be
+`udp://0.0.0.0:6767` here, which is what a new `config.json` gets; change it if you copied one with
+`127.0.0.1`. HTTP and HLS sources need nothing special. Multicast needs `network_mode: host` (Linux).
+
+**Settings** under `environment` in `docker-compose.yml`:
+
+| Variable | Meaning |
+|---|---|
+| `TZ` | time zone of the guide's clock and time slots, e.g. `America/New_York` (default `America/Chicago`) |
+| `STREAM_FPS` | 10 to 60 (default 30). 60 is smoother and uses more CPU |
+| `STREAM_BITRATE` | video bitrate, e.g. `3M` (default) or `2500k` |
+| `STREAM_URL` | also send the MPEG-TS to a `udp://` or `rtp://` address |
+| `GUIDE_NOW` | preview another time, as below |
+
+To keep these files outside the app folder without Docker, set `GUIDE_DATA` to a folder that holds
+them.
+
 ## Guide height
 
 `guide` sets how much of the screen the guide takes, using the grid sizes stored in the original
