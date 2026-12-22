@@ -354,7 +354,7 @@ const linesFor = (h) => (T.expands ? Math.max(1, Math.floor((h - 8) / cellLine()
 function channelRow(channel) {
   const row = el('div', 'row');
   const box = el('div', 'channel');
-  box.append(el('div', 'name', channel.name), el('div', 'number', channel.number));
+  box.append(el('div', 'name', Layout.callLetters(channel.name)), el('div', 'number', channel.number));
   row.append(box);
 
   const built = Layout.cells(channel.programmes, windowStart).map((cell) => {
@@ -404,9 +404,14 @@ function sizeRow({ row, built, box, channel }) {
   const height = T.expands && lines > 2 ? Math.max(heights[lines], base) : base;
   row.style.height = `${height}px`;
   row.classList.toggle('custom', height !== T.rowHeight);
+  // six wide letters can still be too much for the box: closer together (yellow), then five of them
+  const name = box.firstChild;
+  const tooWide = () => name.scrollWidth > name.clientWidth;
+  name.classList.toggle('tight', tooWide());
+  if (tooWide()) name.textContent = name.textContent.slice(0, 5);
   if (T.expands && height < 44) {
     box.classList.add('short');
-    box.firstChild.textContent = `${channel.name} ${channel.number}`.trim();
+    box.firstChild.textContent = `${Layout.callLetters(channel.name)} ${channel.number}`.trim();
   }
   for (const c of built) {
     const tall = expands(c);
@@ -504,7 +509,7 @@ function summaryItems(kind) {
       const tb = T.images.titleBar || { file: 'ng_green_header_text_sx1.png', height: 32 };
       return [{ type: 'summary-bar', file: tb.file, height: tb.height, text: title },
         ...list.flatMap((e) => [
-          tab(`${e.channel.name} ${e.channel.number} at ${Layout.shortTime(e.programme.start)}`.replace(/\s+/g, ' ')),
+          tab(`${Layout.callLetters(e.channel.name)} ${e.channel.number} at ${Layout.shortTime(e.programme.start)}`.replace(/\s+/g, ' ')),
           rows('sports')(e)])];
     }
     case 'kids':
@@ -538,7 +543,7 @@ function summaryItems(kind) {
         const list = Layout.sourceEntries(data.channels, channels[(sourceTurn + i) % channels.length], now());
         if (!list.length) continue;
         const { name, number } = list[0].channel;
-        return [{ ...tab(`${name}${number ? ` on channel ${number}` : ''}`), source: sourceTurn + i + 1 }, ...list.map(rows('source'))];
+        return [{ ...tab(`${Layout.callLetters(name)}${number ? ` on channel ${number}` : ''}`), source: sourceTurn + i + 1 }, ...list.map(rows('source'))];
       }
       return [];
     }
@@ -588,7 +593,7 @@ function bannerScene(item) {
   const node = el('div', `bannerscene ${item.kind}`);
   node.style.height = `${item.height}px`;
   node.style.backgroundImage = `url('${IMG}${item.file}')`;
-  node.append(el('div', 'chan', `Ch ${item.entry.channel.number || item.entry.channel.name}`));
+  node.append(el('div', 'chan', `Ch ${item.entry.channel.number || Layout.callLetters(item.entry.channel.name)}`));
   const text = el('div', 'btext');
   text.append(fillParts(el('div'), Layout.bannerText(item.kind, item.entry), (file) => badge(file, 'plain')));
   node.append(text);
@@ -603,7 +608,7 @@ function groupScene(item) {
     if (i) text.append(el('br'));
     const d = new Date(a.programme.start);
     const day = d.toLocaleDateString('en-US', { weekday: 'short' });
-    text.append(`${day} ${Layout.shortTime(a.programme.start)} Ch.${a.channel.number} ${a.channel.name} ${a.programme.title}`);
+    text.append(`${day} ${Layout.shortTime(a.programme.start)} Ch.${a.channel.number} ${Layout.callLetters(a.channel.name)} ${a.programme.title}`);
   });
   node.append(text);
   return node;
