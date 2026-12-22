@@ -232,6 +232,9 @@ between. `continuous` instead moves a fraction of a line on every frame.
 | `{ "lines": 1, "fields": 2 }` | 30.0 | the Prevue demo in the card's SDK |
 | `{ "lines": 1, "fields": 8 }` | 7.5 | `FULL_scroll_speed = 8`, for GRID FullScroll |
 
+The database also has a plain `scroll_speed = 2`. It gives no units for these speeds; reading them as fields per
+line is an inference from the card's SDK and the Mexican capture.
+
 `lines` is the card's `lScrollPixelsPerStep` (1 to 8 here) and `fields` its `dwScrollVerticalsPerStep`
 (1 to 60 here). On a 60 Hz screen each frame counts as one field, so every step lasts the same number
 of frames. The scroll pauses below work in this mode too.
