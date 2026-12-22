@@ -183,7 +183,7 @@ test('summaries: entries in the window, soonest first, at most five', () => {
   assert.equal(L.kidsAge(channels[3].programmes[0]), 'pre');
   const text = L.summaryText('movies', movies[0]);
   assert.equal(text[0], '"Movie B"');
-  assert.deepEqual(text[text.length - 1], { color: '#FFB7FF', text: '8:30p TBS Ch.13' });
+  assert.deepEqual(text.slice(-3), [' 8:30p', ' TBS', ' Ch.13'].map((t) => ({ color: '#FFB7FF', text: t })));
 });
 
 test('summaries: windows widen until there is enough, titles once, least recently shown first', () => {
@@ -206,7 +206,7 @@ test('summaries: windows widen until there is enough, titles once, least recentl
   assert.deepEqual(names(L.summaryEntries('movies', movies, t0, 1, { lastShown })), ['A']);
   // pay-per-view movies go by "PPV" in the movies summary
   const [e] = L.summaryEntries('movies', [one([mk('Show', at(20, 0), ['PPV', 'Movie'])], { name: 'IND1', number: '100' })], t0);
-  assert.equal(L.summaryText('movies', e).at(-1).text, '8:00p PPV Ch.100');
+  assert.deepEqual(L.summaryText('movies', e).slice(-3).map((x) => x.text), [' 8:00p', ' PPV', ' Ch.100']);
 });
 
 test('source summary: one channel, each title once with its next showings', () => {
@@ -214,8 +214,8 @@ test('source summary: one channel, each title once with its next showings', () =
   const channels = [{ id: 'a', name: 'TNT', number: '9', programmes: [mk('One', 10, { desc: 'First.' }), mk('Two', 11), mk('One', 12), mk('One', 13), mk('One', 16), mk('Late', 15)] }];
   const list = L.sourceEntries(channels, 'tnt', at(10, 0));
   assert.deepEqual(list.map((e) => [e.programme.title, e.times.length]), [['One', 3], ['Two', 1]]);
-  assert.deepEqual(L.summaryText('source', list[0]), ['One', 'First.', { color: '#FAE94B', text: 'Showing at 10:00\u00a0AM, 12:00\u00a0PM, 1:00\u00a0PM' }]);
-  assert.deepEqual(L.summaryText('sourceGold', list[1]).slice(0, 2), [{ color: '#FAE94B', text: '11:00 AM' }, 'Two']);
+  assert.deepEqual(L.summaryText('source', list[0]), ['One', ' First.', { color: '#FAE94B', text: ' Showing at 10:00\u00a0AM, 12:00\u00a0PM, 1:00\u00a0PM' }]);
+  assert.deepEqual(L.summaryText('sourceGold', list[1]).slice(0, 2), [{ color: '#FAE94B', text: '11:00 AM' }, ' Two']);
   assert.deepEqual(L.sourceEntries(channels, 'nope', at(10, 0)), []);
 });
 
@@ -276,7 +276,36 @@ test('more scenes: premium movies, specials, banners and show airings', () => {
   assert.equal(L.onChannel(channels, '13', at(21, 15)).programme.title, 'Cable Movie'); // still on
   assert.equal(L.onChannel(channels, 'tbs', at(21, 45)).programme.title, 'Gala');
   const b = L.bannerText('sports', { channel: channels[2], programme: channels[2].programmes[0] });
-  assert.deepEqual(b.slice(0, 2), [{ big: true, color: '#3F9520', text: '8:00p ESPN' }, { big: true, text: 'NBA Basketball' }]);
+  assert.deepEqual(b.slice(0, 3), [{ big: true, color: '#3F9520', text: '8:00p' }, { big: true, color: '#3F9520', text: ' ESPN' }, { big: true, text: ' NBA Basketball' }]);
+});
+
+test('silver cell text: each field keeps the leading space its template stores', () => {
+  const start = at(20, 15);
+  const movie = p(start, start + 7200000, { title: 'Crossing', rating: 'TV-14 DL', year: '2000', actors: ['A B', 'C D'], desc: 'Couriers.', categories: ['Movie'] });
+  const badges = [{ badge: 'rating_white_tv-14.png' }, { badge: 'rating_white_dl.png' }];
+  assert.deepEqual(L.cellText({ programme: movie, span: 1 }), ['"Crossing"', ...badges, '(8:15p)', ' (2000)', ' A B,', ' C D.', ' (2:00)']);
+  assert.deepEqual(L.cellText({ programme: movie, span: L.SLOTS }), ['"Crossing"', ...badges, '(8:15p)', ' (2000)', 'A B,', ' C D.', ' Couriers.', ' (2:00)']);
+  const game = p(at(20, 0), at(22, 0), { title: 'Tennis', subTitle: 'A at B', categories: ['Sports'] });
+  assert.deepEqual(L.cellText({ programme: game, span: 1 }), ['Tennis', ': A at B']);
+});
+
+test('screen fonts: every family the styles use exists, and only at the size it was cut for', () => {
+  const dir = path.join(__dirname, '..', 'renderer');
+  const cut = new Map([...fs.readFileSync(path.join(dir, 'fonts.css'), 'utf8').matchAll(/font-family: '([^']+)'; src: url\('([^']+)'\)/g)].map((m) => [m[1], m[2]]));
+  for (const file of cut.values()) assert.ok(fs.existsSync(path.join(dir, file)), file);
+  const css = fs.readFileSync(path.join(dir, 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const used = new Set();
+  for (const [rule] of css.matchAll(/[^{}]+\{[^{}]*\}/g)) {
+    const size = (rule.match(/font(?:-size)?: (\d+)px/) || [])[1];
+    for (const [, family, px] of rule.matchAll(/'([A-Z][\w ]+ (\d+))'/g)) {
+      used.add(family);
+      assert.ok(cut.has(family), `${family} is not in fonts.css`);
+      if (size) assert.equal(size, px, rule.trim());
+    }
+    assert.ok(!size || /'[A-Z][\w ]+ \d+'/.test(rule), `a size without its font: ${rule.trim()}`);
+    assert.ok(!/None|undefined/.test(rule), rule.trim());
+  }
+  assert.deepEqual([...cut.keys()].filter((f) => !used.has(f)), []);
 });
 
 test('weather stays off without a location', () => {
@@ -452,9 +481,9 @@ test('yellow (Gold) cell text: start time first, movie details, no NEW or HD', (
     desc: 'Three couriers.', cc: true, hd: true, isNew: true, categories: ['Movie'] };
   const parts = L.goldCellText({ programme: movie, span: L.SLOTS });
   assert.equal(parts[0], '(8:15)');
-  assert.equal(parts[1], '"Crossing"');
+  assert.equal(parts[1], ' "Crossing"');
   assert.ok(parts.some((x) => x.badge === 'rating_white_r.png'));
-  assert.ok(parts.includes('(2000)') && parts.includes('A B, C D.') && parts.includes('Three couriers.') && parts.includes('(2:00)'));
+  assert.ok([' (2000)', ' A B,', ' C D.', '  Three couriers.', ' (2:00)'].every((x) => parts.includes(x)));
   assert.ok(!parts.some((x) => x.badge && /new|hdtv/.test(x.badge)));
   const show = { title: 'News', start: at(20, 0), stop: at(20, 30), desc: 'Headlines', categories: ['News'] };
   assert.deepEqual(L.goldCellText({ programme: show, span: 1 }), ['News']);
@@ -480,8 +509,8 @@ test('blue theme: art exists and the cell templates follow the hg packages', () 
     hd: true, cc: true, isNew: true, categories: ['Movie'] };
   const parts = L.blueCellText({ programme: p, span: 1 });
   assert.equal(parts[0], '"Crossing"');
-  assert.ok(parts.includes('(8:15\u00a0pm)') && parts.includes('(2000)') && parts.includes('A B, C D.') && parts.includes('(2:00)'));
-  assert.ok(!parts.includes('Couriers.'));                                  // the synopsis only when expanded
-  assert.ok(L.blueCellText({ programme: p, span: L.SLOTS }).includes('Couriers.'));
+  assert.ok(['(8:15\u00a0pm)', ' (2000)', ' A B,', ' C D.', ' (2:00)'].every((x) => parts.includes(x)));
+  assert.ok(!parts.includes(' Couriers.'));                                  // the synopsis only when expanded
+  assert.ok(L.blueCellText({ programme: p, span: L.SLOTS }).includes(' Couriers.'));
   assert.ok(!parts.some((x) => x.badge === 'air_type_new.png'));
 });

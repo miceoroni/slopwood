@@ -1,0 +1,23 @@
+/* Written by scripts/make-screen-fonts.py: each typeface as GDI drew it at one pixel size.
+   Use a family only at the size in its name. */
+@font-face { font-family: 'DIN Bold 16'; src: url('../assets/fonts/screen/din-bold-16.woff'); }
+@font-face { font-family: 'DIN Bold 17'; src: url('../assets/fonts/screen/din-bold-17.woff'); }
+@font-face { font-family: 'DIN Bold 18'; src: url('../assets/fonts/screen/din-bold-18.woff'); }
+@font-face { font-family: 'DIN Bold 19'; src: url('../assets/fonts/screen/din-bold-19.woff'); }
+@font-face { font-family: 'DIN Bold 20'; src: url('../assets/fonts/screen/din-bold-20.woff'); }
+@font-face { font-family: 'DIN Bold 21'; src: url('../assets/fonts/screen/din-bold-21.woff'); }
+@font-face { font-family: 'DIN Bold 22'; src: url('../assets/fonts/screen/din-bold-22.woff'); }
+@font-face { font-family: 'DIN Black 18'; src: url('../assets/fonts/screen/din-black-18.woff'); }
+@font-face { font-family: 'DIN Black 20'; src: url('../assets/fonts/screen/din-black-20.woff'); }
+@font-face { font-family: 'DIN Medium 16'; src: url('../assets/fonts/screen/din-medium-16.woff'); }
+@font-face { font-family: 'DIN Medium 17'; src: url('../assets/fonts/screen/din-medium-17.woff'); }
+@font-face { font-family: 'DIN Medium 18'; src: url('../assets/fonts/screen/din-medium-18.woff'); }
+@font-face { font-family: 'Humanist 777 19'; src: url('../assets/fonts/screen/humanist777-bold-19.woff'); }
+@font-face { font-family: 'Humanist 777 20'; src: url('../assets/fonts/screen/humanist777-bold-20.woff'); }
+@font-face { font-family: 'Humanist 777 21'; src: url('../assets/fonts/screen/humanist777-bold-21.woff'); }
+@font-face { font-family: 'Humanist 777 22'; src: url('../assets/fonts/screen/humanist777-bold-22.woff'); }
+@font-face { font-family: 'Humanist 521 18'; src: url('../assets/fonts/screen/humanist521-bold-18.woff'); }
+@font-face { font-family: 'Humanist 521 19'; src: url('../assets/fonts/screen/humanist521-bold-19.woff'); }
+@font-face { font-family: 'Humanist 521 21'; src: url('../assets/fonts/screen/humanist521-bold-21.woff'); }
+@font-face { font-family: 'Zurich Bold Cn 17'; src: url('../assets/fonts/screen/zurich-bold-condensed-17.woff'); }
+@font-face { font-family: 'Zurich Bold Cn 20'; src: url('../assets/fonts/screen/zurich-bold-condensed-20.woff'); }

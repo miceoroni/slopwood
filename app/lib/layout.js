@@ -60,6 +60,10 @@
     'tv-g', 'tv-pg', 'tv-14', 'tv-ma', 'tv-r', 'tv-nc-17', 'tv-nr', 'tv-none', 'tv-adult'];
   const LETTERS = ['d', 'dl', 'dls', 'dlsv', 'ds', 'dsv', 'dv', 'fv', 'l', 'ls', 'lsv', 'lv', 's', 'sv', 'v'];
 
+  /** ["A B,", " C D."]: the actors, a field each. */
+  const cast = (p, lead = ' ', most = 2) => p.actors.slice(0, most)
+    .map((name, i, list) => `${i ? ' ' : lead}${name}${i < list.length - 1 ? ',' : '.'}`);
+
   /** "TV-14 LV" -> the rating badge and the content-letter badge. */
   function ratingAssets(value) {
     const v = String(value || '').trim().toLowerCase()
@@ -76,6 +80,10 @@
   /**
    * Text of one cell as strings and {badge} entries, in the order the original
    * guide's text templates use. Overflow is clipped by the cell, as there.
+   *
+   * Each string is one field with its own leading spaces, as the templates store them (" (%s)" for
+   * the year but "(%s)" for the start time): the engine adds a sliver of its own between fields, so
+   * both show on screen. See joint() in renderer/guide.js.
    */
   function cellText(cell) {
     const p = cell.programme;
@@ -86,17 +94,17 @@
     const expanded = cell.span === SLOTS && kind !== '';
     const title = titleIn(cell);
     const parts = [movie ? `"${title}"` : title];
-    if (sports && p.subTitle && !(expanded && p.desc)) parts[0] += `: ${p.subTitle}`;
-    if (expanded && sports && p.desc) parts.push(p.desc);
+    if (sports && p.subTitle && !(expanded && p.desc)) parts.push(`: ${p.subTitle}`);
+    if (expanded && sports && p.desc) parts.push(` ${p.desc}`);
     if (p.isNew) parts.push({ badge: 'air_type_new.png' });
     if (!sports || expanded) ratingAssets(p.rating).forEach((badge) => parts.push({ badge }));
     if (new Date(p.start).getMinutes() % 30 !== 0) parts.push(`(${shortTime(p.start)})`);
-    if ((movie || (sports && expanded)) && p.year) parts.push(`(${p.year})`);
-    if (movie && p.actors.length) parts.push(`${p.actors.slice(0, 2).join(', ')}.`);
-    if (movie && expanded && p.desc) parts.push(p.desc);
+    if ((movie || (sports && expanded)) && p.year) parts.push(` (${p.year})`);
+    if (movie) parts.push(...cast(p, expanded ? '' : ' '));
+    if (movie && expanded && p.desc) parts.push(` ${p.desc}`);
     if (p.hd && !sports) parts.push({ badge: 'hdtv_white.png' });
     if (p.cc && !sports) parts.push({ badge: 'cc_white_y.png' });
-    if (movie || (sports && expanded)) parts.push(`(${duration(p)})`);
+    if (movie || (sports && expanded)) parts.push(` (${duration(p)})`);
     return parts;
   }
 
@@ -104,7 +112,9 @@
    * The yellow grid's templates (the Gold package's GridProgram, MovieProgram, ExpandedProgram,
    * PPVProgram): "(h:mm)" first when the show starts off the half hour, quoted movie titles, the
    * rating, then for movies the year (expanded and PPV), two actors, the synopsis (movies always;
-   * other shows only when expanded), CC and the running time.
+   * other shows only when expanded), CC and the running time. These templates have a plain space
+   * between all fields; a second one here is the wider gap the captures show
+   * after the actors (and before a badge: badgeLead in themes.js).
    */
   function goldCellText(cell) {
     const p = cell.programme;
@@ -117,13 +127,14 @@
     const parts = [];
     if (d.getMinutes() % 30 !== 0) parts.push(`(${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')})`);
     const title = titleIn(cell);
-    parts.push(movie ? `"${title}"` : sports && p.subTitle && !(expanded && p.desc) ? `${title}: ${p.subTitle}` : title);
+    parts.push(`${parts.length ? ' ' : ''}${movie ? `"${title}"` : title}`);
+    if (sports && p.subTitle && !(expanded && p.desc)) parts.push(`: ${p.subTitle}`);
     ratingAssets(p.rating).forEach((badge) => parts.push({ badge }));
-    if (movie && (expanded || kind === 'ppv') && p.year) parts.push(`(${p.year})`);
-    if (movie && p.actors.length) parts.push(`${p.actors.slice(0, 2).join(', ')}.`);
-    if ((movie || expanded) && p.desc) parts.push(p.desc);
+    if (movie && (expanded || kind === 'ppv') && p.year) parts.push(` (${p.year})`);
+    if (movie) parts.push(...cast(p));
+    if ((movie || expanded) && p.desc) parts.push(`${movie && p.actors.length ? '  ' : ' '}${p.desc}`);
     if (p.cc) parts.push({ badge: 'cc_white_y.png' });
-    if (movie || (sports && expanded)) parts.push(`(${duration(p)})`);
+    if (movie || (sports && expanded)) parts.push(` (${duration(p)})`);
     return parts;
   }
 
@@ -142,19 +153,22 @@
     const expanded = cell.span === SLOTS && kind !== '';
     const d = new Date(p.start);
     const title = titleIn(cell);
-    const parts = [movie ? `"${title}"` : sports && p.subTitle && !expanded ? `${title}: ${p.subTitle}` : title];
+    const parts = [movie ? `"${title}"` : title];
+    if (sports && p.subTitle && !expanded) parts.push(`: ${p.subTitle}`);
     if (!sports || expanded) ratingAssets(p.rating).forEach((badge) => parts.push({ badge }));
     if (d.getMinutes() % 30 !== 0) {
       parts.push(`(${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}\u00a0${d.getHours() < 12 ? 'am' : 'pm'})`);
     }
-    if ((movie || (sports && expanded)) && p.year) parts.push(`(${p.year})`);
-    if (movie && p.actors.length) parts.push(`${p.actors.slice(0, 2).join(', ')}.`);
-    if (expanded && p.desc) parts.push(p.desc);
+    // the space before the year belongs to the start time in the short cells: "(8:15 pm) (2002)"
+    const timed = String(parts[parts.length - 1]).startsWith('(');
+    if ((movie || (sports && expanded)) && p.year) parts.push(`${expanded || timed ? ' ' : ''}(${p.year})`);
+    if (movie) parts.push(...cast(p, expanded ? '' : ' '));
+    if (expanded && p.desc) parts.push(` ${p.desc}`);
     if (!sports || expanded) {
       if (p.hd) parts.push({ badge: 'hdtv_white.png' });
       if (p.cc) parts.push({ badge: 'cc_white_y.png' });
     }
-    if (movie || (sports && expanded)) parts.push(`(${duration(p)})`);
+    if (movie || (sports && expanded)) parts.push(` (${duration(p)})`);
     return parts;
   }
 
@@ -341,7 +355,11 @@
   }
 
   const timeOf = (ms) => shortTime(ms);
-  const channelTag = (c) => `${c.name}${c.number ? ` Ch.${c.number}` : ''}`;
+  const channelTag = (c) => [` ${c.name}`, ...(c.number ? [` Ch.${c.number}`] : [])];
+  // summary fields, or nothing when the listings lack them
+  const synopsis = (p) => (p.desc ? [` ${p.desc}`] : []);
+  const year = (p) => (p.year ? [` (${p.year})`] : []);
+  const teams = (p) => (p.subTitle ? [`: ${p.subTitle}`] : []);
   /** "Today", "Tonight", "Tomorrow" or "Sat", for entries that can be days away. */
   function dayName(ms, now) {
     const d = new Date(ms);
@@ -359,7 +377,6 @@
     (letters ? r : r.slice(0, 1)).forEach((badge) => out.push({ badge }));
     return out;
   };
-  const cast = (p) => (p.actors.length ? [`${p.actors.slice(0, 2).join(', ')}.`] : []);
 
   /**
    * Text of one summary entry, after the original templates: strings, {badge}, {color, text}
@@ -371,55 +388,51 @@
     const title = movie ? `"${p.title}"` : p.title;
     if (kind === 'kids' || kind === 'hotlist') {
       return [{ title: p.title, color: kind === 'kids' ? '#66ccff' : '#ff9966' }, ...badges(p, true), { br: true },
-        { color: '#cccccc', text: `${timeOf(p.start)} ${channel.name} ${channel.number}`.trim() },
-        ...cast(p), ...(p.desc ? [p.desc] : []), ...(p.year ? [`(${p.year})`] : []), `(${duration(p)})`];
+        ...[timeOf(p.start), ` ${channel.name}`, ...(channel.number ? [` ${channel.number}`] : [])].map((text) => ({ color: '#cccccc', text })),
+        ...cast(p), ...synopsis(p), ...year(p), ` (${duration(p)})`];
     }
     if (kind === 'source') {
       // the Dish/DirecTV/PCTV packages' SBSGridSummary, SBSMoviesSummary and SBSSportsSummary
-      return [sports && p.subTitle ? `${title}: ${p.subTitle}` : title, ...ratingAssets(p.rating).map((badge) => ({ badge })),
-        ...(sports ? [] : cast(p)), ...(p.desc ? [p.desc] : []),
+      return [title, ...(sports ? teams(p) : []), ...ratingAssets(p.rating).map((badge) => ({ badge })),
+        ...(sports ? [] : cast(p)), ...synopsis(p),
         ...(p.hd ? [{ badge: 'hdtv_white.png' }] : []), ...(p.cc ? [{ badge: 'cc_white_y.png' }] : []),
-        ...(movie ? [`(${duration(p)})`] : []),
-        { color: '#FAE94B', text: `Showing at ${(times || [p.start]).map(longTime).join(', ')}` }];
+        ...(movie ? [` (${duration(p)})`] : []),
+        { color: '#FAE94B', text: ` Showing at ${(times || [p.start]).map(longTime).join(', ')}` }];
     }
     if (kind === 'sourceGold') {
       // the yellow grid's: the time first, then title, rating, year, three actors, synopsis, CC
-      return [{ color: '#FAE94B', text: longTime(p.start).replace('\u00a0', ' ') }, title, ...ratingAssets(p.rating).map((badge) => ({ badge })),
-        ...(p.year ? [`(${p.year})`] : []), ...(p.actors.length ? [`${p.actors.slice(0, 3).join(', ')}.`] : []),
-        ...(p.desc ? [p.desc] : []), ...(p.cc ? [{ badge: 'cc_white_y.png' }] : [])];
+      return [{ color: '#FAE94B', text: longTime(p.start).replace('\u00a0', ' ') }, ` ${title}`, ...ratingAssets(p.rating).map((badge) => ({ badge })),
+        ...year(p), ...cast(p, ' ', 3), ...synopsis(p), ...(p.cc ? [{ badge: 'cc_white_y.png' }] : [])];
     }
     if (kind === 'sports') {
-      return [p.subTitle ? `${title}: ${p.subTitle}` : title, ...badges(p, true),
-        ...(p.desc ? [p.desc] : []), `(${duration(p)})`];
+      return [title, ...teams(p), ...badges(p, true), ...synopsis(p), ` (${duration(p)})`];
     }
     if (kind === 'plex' || kind === 'ppv' || kind === 'specials') {
       // DMPMoviesSummary / Digital PPV / Condensed SBE: specials show their title in pink
       const parts = [kind === 'specials' ? { color: '#FFB7FF', text: title } : title, ...badges(p, !plain)];
       if (new Date(p.start).getMinutes() % 30 !== 0) parts.push(`(${timeOf(p.start)})`);
-      if (p.year) parts.push(`(${p.year})`);
-      parts.push(...cast(p));
-      if (p.desc) parts.push(p.desc);
+      parts.push(...year(p), ...cast(p, ''), ...synopsis(p));
       if (p.hd) parts.push({ badge: 'hdtv_white.png' });
       if (p.cc) parts.push({ badge: 'cc_white_y.png' });
-      parts.push(`(${duration(p)})`);
+      parts.push(` (${duration(p)})`);
       // a special can be weeks away, so its line starts with the day ("<br>%t 8:00p" in the template)
       if (kind === 'specials') parts.push({ br: true });
-      const when = `${kind === 'specials' ? `${dayName(p.start, now)} ` : ''}${timeOf(p.start)} `;
-      parts.push({ color: '#FFB7FF', text: `${kind === 'plex' ? '' : when}${channelTag(channel)}` });
+      const when = kind === 'specials' ? `${dayName(p.start, now)} ${timeOf(p.start)}` : kind === 'plex' ? '' : ` ${timeOf(p.start)}`;
+      parts.push(...[when, ...channelTag(channel)].filter(Boolean).map((text) => ({ color: '#FFB7FF', text })));
       return parts;
     }
     // movies (Condensed Movie Summary) and hdtv
-    const parts = [kind === 'hdtv' && sports && p.subTitle ? `${title}: ${p.subTitle}` : title, ...badges(p, !plain)];
-    if (movie && p.year) parts.push(`(${p.year})`);
-    if (movie || kind === 'hdtv') parts.push(...cast(p));
-    if (p.desc) parts.push(p.desc);
+    const parts = [title, ...(kind === 'hdtv' && sports ? teams(p) : []), ...badges(p, !plain)];
+    if (movie) parts.push(...year(p));
+    if (movie || kind === 'hdtv') parts.push(...cast(p, kind === 'hdtv' ? ' ' : ''));
+    parts.push(...synopsis(p));
     if (p.hd) parts.push({ badge: 'hdtv_white.png' });
     if (p.cc) parts.push({ badge: 'cc_white_y.png' });
-    if (kind === 'hdtv') parts.push(`(${duration(p)})`);
+    if (kind === 'hdtv') parts.push(` (${duration(p)})`);
     const color = movie ? '#FFB7FF' : sports ? '#85D852' : '#DADADA';
     // pay-per-view movies go by "PPV" here, whichever of its channels they are on
     const tag = kind === 'movies' && isPpv(p, channel) ? channelTag({ ...channel, name: 'PPV' }) : channelTag(channel);
-    parts.push({ color, text: `${timeOf(p.start)} ${tag}` });
+    parts.push(...[` ${timeOf(p.start)}`, ...tag].map((text) => ({ color, text })));
     return parts;
   }
 
@@ -429,14 +442,13 @@
    */
   function bannerText(kind, { channel, programme: p }) {
     const color = { hotlist: '#ff9966', family: '#66ccff', sports: '#3F9520', moviepicks: '#FFB7FF' }[kind];
-    const head = color ? [{ big: true, color, text: `${timeOf(p.start)} ${channel.name}` }] : [];
+    const head = color ? [timeOf(p.start), ` ${channel.name}`].map((text) => ({ big: true, color, text })) : [];
     // over 32 characters the original switches to the short title
     const name = p.title.length > 32 && p.shortTitle ? p.shortTitle : p.title;
     const title = kind === 'moviepicks' ? `"${name}"` : name;
-    const parts = [...head, { big: true, text: title }, { br: true }];
-    if (kind === 'sports') { if (p.subTitle) parts.push(p.subTitle); } else { parts.push(...cast(p)); if (p.desc) parts.push(p.desc); }
-    if (p.year) parts.push(`(${p.year})`);
-    parts.push(`(${duration(p)})`, ...badges(p, false));
+    const parts = [...head, { big: true, text: ` ${title}` }, { br: true }];
+    if (kind === 'sports') { if (p.subTitle) parts.push(p.subTitle); } else parts.push(...cast(p, ''), ...synopsis(p));
+    parts.push(...year(p), ` (${duration(p)})`, ...badges(p, false));
     if (kind === 'moviepicks') {
       // MovieScore: a strip of stars for each rating the listings have, in the header banner's order
       parts.push({ br: true }, ...['v', 'c', 'tvg'].filter((k) => p.stars && p.stars[k] !== undefined)

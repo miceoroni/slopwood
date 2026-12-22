@@ -204,8 +204,9 @@ const THEMES = {
     expands: true,
     expandKinds: ['movies', 'ppv'],                 // only these have *_expanded_program art
     rowHeights: { 2: 62, 3: 91, 4: 113, 5: 135, 6: 157, 7: 179 },
+    badgeLead: 2,          // the gap before a badge on air: two spaces' worth (.gap2 in style.css)
     cellText: 'gold',      // the Gold package's own cell templates (lib/layout.js goldCellText)
-    cellLine: 26,          // Humanist 777 Bold 22 (the Gold style); captures show ~26.7 a line
+    cellLine: 24,          // Humanist 777 Bold 22 (the Gold style); 23 to 24 a line in three captures
     maxLines: 7,
     fixedSummaries: false, // no 100-line HOT List / kids art in this package
     summaries: ['movies', 'sports', 'plex', 'ppv', 'hotlist', 'source'],

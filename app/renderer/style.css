@@ -1,19 +1,12 @@
-@font-face { font-family: 'GuideDIN'; src: url('../assets/fonts/din-bold.ttf'); }
-@font-face { font-family: 'GuideDINBlack'; src: url('../assets/fonts/din-black.ttf'); }
-@font-face { font-family: 'GuideDINMedium'; src: url('../assets/fonts/din-medium.ttf'); }
-/* yellow grid: the Bitstream faces that came with that package */
-@font-face { font-family: 'GuideZurich'; src: url('../assets/fonts/zurich-bold-condensed.ttf'); }
-@font-face { font-family: 'GuideZurichLight'; src: url('../assets/fonts/zurich-condensed.ttf'); }
-@font-face { font-family: 'GuideHumanist'; src: url('../assets/fonts/humanist777-bold.ttf'); }
-/* blue grid: Humanist 521 BT Bold (the blue packages' Normal font) */
-@font-face { font-family: 'GuideHumanist521'; src: url('../assets/fonts/humanist521-bold.otf'); }
-@font-face { font-family: 'GuideHumanist521Stand'; src: url('../assets/fonts/humanist777-bold.ttf'); size-adjust: 90%; }
-
+/* Type: every family below is one typeface at one size, named for it (fonts.css, written by
+   scripts/make-screen-fonts.py), with the letters as the original's GDI drew them. Always give the size
+   in the family's name, and add a size to the script before using it here. */
 /* Sizes, padding, colours and shadow follow the original guide's style table.
    Units are the artwork's native pixels; guide.js scales #screen to the window. */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 html, body { width: 100%; height: 100%; overflow: hidden; background: #000; cursor: default; user-select: none; }
-body { font: 19px/20px 'GuideDIN', sans-serif; letter-spacing: 1px; color: rgb(236 236 236); }
+body { font: 19px/20px 'DIN Bold 19', sans-serif; letter-spacing: 1px; color: rgb(236 236 236);
+  text-rendering: geometricPrecision; /* no second fitting by the browser */ }
 
 #screen { position: absolute; left: 50%; top: 50%; width: 720px; height: 480px; overflow: hidden; }
 /* video window and grid rectangles as stored in the original: [0,0,720,240] and [0,240,720,460] */
@@ -26,7 +19,7 @@ body { font: 19px/20px 'GuideDIN', sans-serif; letter-spacing: 1px; color: rgb(2
 #header-bar { position: absolute; left: 0; top: 0; width: 720px; will-change: transform; }
 #clockbox { position: absolute; left: 0; top: 0; width: var(--channel-width, 148px); height: var(--bar, 24px);
   background: var(--clock-image); }
-#clock { position: absolute; left: 0; top: 2px; width: 140px; text-align: right; color: rgb(36 36 36); }
+#clock { position: absolute; left: 0; top: 2px; width: 139px; text-align: right; color: rgb(36 36 36); }
 #track { will-change: transform; }
 
 img { display: block; position: absolute; }
@@ -37,7 +30,7 @@ img { display: block; position: absolute; }
 .timebar .fill { left: var(--channel-width, 148px); top: 0; height: var(--bar, 24px); }
 .timebar .corner { left: 0; top: 0; width: var(--channel-width, 148px); height: var(--bar, 24px); }
 .timebar span { position: absolute; top: 2px; white-space: nowrap; }
-.timebar .slot { width: 175px; padding-left: 16px; text-align: center; }
+.timebar .slot { width: 175px; padding-left: 18px; text-align: center; }
 /* centred over the three columns, as measured from the 2009 capture */
 .timebar .title { left: 148px; width: 525px; padding-left: 8px; text-align: center; overflow: hidden; }
 /* the weather header is centred over the whole tab: [148,0,720,24] */
@@ -49,13 +42,13 @@ img { display: block; position: absolute; }
 .weather { position: relative; width: 720px; height: 72px; background: #000 no-repeat 0 -29px; }
 .wxbox { position: absolute; top: 0; width: 76px; height: 72px; display: flex; flex-direction: column;
   align-items: center; justify-content: center; color: #fff; text-shadow: none;
-  font: 16px/14px 'GuideDINMedium', sans-serif; letter-spacing: 0; }
+  font: 16px/14px 'DIN Medium 16', sans-serif; letter-spacing: 1px; }
 .wxicon { position: static; display: block; width: 75px; height: 31px; margin: 1px 0; }
 
 .channel { position: absolute; left: 0; top: 0; width: var(--channel-width, 148px); height: 100%; color: rgb(36 36 36); text-align: center;
   background: var(--channel-image) 0 0 / 100% 100%; }
 .channel div { position: absolute; left: 57px; width: 91px; white-space: nowrap; overflow: hidden; }
-.channel .name { top: calc(4px + var(--dy, 0px)); font: 20px/20px 'GuideDINBlack', sans-serif; letter-spacing: -1px; }
+.channel .name { top: calc(4px + var(--dy, 0px)); font: 20px/20px 'DIN Black 20', sans-serif; letter-spacing: -1px; }
 .channel .number { top: calc(24px + var(--dy, 0px)); }
 .channel.short .name { top: calc(50% - 11px); }
 .channel.short .number { display: none; }
@@ -63,7 +56,8 @@ img { display: block; position: absolute; }
 .cell { position: absolute; top: 0; height: 100%; overflow: hidden; background-size: 100% 100%; }
 .cell .text { position: absolute; left: 6px; right: 3px; top: -2px; bottom: 0;
   display: flex; flex-direction: column; justify-content: center; }
-.cell .lines { overflow: hidden; overflow-wrap: anywhere; }
+/* the last line's descenders and their shadow reach a little below it */
+.cell .lines { overflow: clip; overflow-clip-margin: 2px; overflow-wrap: anywhere; }
 .cell.expanded .text { top: -5px; bottom: 2px; }
 .cell.before .text { left: 21px; }
 .cell.after .text { right: 19px; }
@@ -80,7 +74,7 @@ img { display: block; position: absolute; }
 /* "Message Channel": full-width block, text from x=70 to 670, centred vertically */
 .message { position: relative; width: 720px; display: flex; align-items: center;
   background: #000 0 0 / 100% 100%; }
-.message .text { width: 100%; padding: 0 50px 0 70px; white-space: pre-line; overflow: hidden;
+.message .text { width: 100%; padding: 0 50px 0 70px; white-space: pre-line; overflow: clip; overflow-clip-margin: 2px;
   text-shadow: 2px 2px 0 rgb(22 24 26); }
 .logo.network { height: 116px; background: url('../assets/images/logo_network.png'); }
 .logo.pop { height: 72px; background: url('../assets/images/logo_pop.png'); }
@@ -88,18 +82,18 @@ img { display: block; position: absolute; }
 /* ---- black: TV Guide Network 2010 "Gold" package --------------------------------------------
    DIN Medium in grey 210 for programmes, grey 187/182/182 elsewhere, no drop shadow. */
 .theme-black .timebar span, .theme-black .cell .text, .theme-black .bar { text-shadow: none; }
-.theme-black #clock { left: 57px; top: 0; width: 105px; text-align: center; font-size: 16px; line-height: 18px;
+.theme-black #clock { left: 57px; top: 0; width: 105px; text-align: center; font-size: 16px; font-family: 'DIN Bold 16', sans-serif; line-height: 18px;
   letter-spacing: 1px; color: rgb(187 182 182); }
-.theme-black .timebar span { top: 0; font-size: 16px; line-height: 18px; color: rgb(187 182 182); }
+.theme-black .timebar span { top: 0; font-size: 16px; font-family: 'DIN Bold 16', sans-serif; line-height: 18px; color: rgb(187 182 182); }
 .theme-black .timebar .slot { width: 186px; padding-left: 0; }
 .theme-black .timebar .title { left: 162px; width: 558px; padding-left: 0; }
 .theme-black .channel { color: rgb(187 182 182); text-align: right; display: flex; align-items: center;
   justify-content: flex-end; padding: 0 4px 0 20px; white-space: nowrap; overflow: hidden; }
 .theme-black .channel div { position: static; width: auto; }
-.theme-black .channel .name { font: 18px/18px 'GuideDINBlack', sans-serif; letter-spacing: 0; }
-.theme-black .channel .number { font: 18px/18px 'GuideDIN', sans-serif; letter-spacing: 0; margin-left: 5px; }
+.theme-black .channel .name { font: 18px/18px 'DIN Black 18', sans-serif; letter-spacing: 0; }
+.theme-black .channel .number { font: 18px/18px 'DIN Bold 18', sans-serif; letter-spacing: 0; margin-left: 5px; }
 .theme-black .cell .text { left: 2px; right: 2px; top: 0; bottom: 0; color: rgb(210 210 210);
-  font: 18px/17px 'GuideDINMedium', sans-serif; letter-spacing: 1px; }
+  font: 18px/17px 'DIN Medium 18', sans-serif; letter-spacing: 1px; }
 .theme-black .cell .lines { max-height: 34px; }
 .theme-black .cell.before .text { left: 17px; }
 .theme-black .cell.after .text { right: 17px; }
@@ -107,48 +101,48 @@ img { display: block; position: absolute; }
 .theme-black .cell .arrow { top: calc(50% - 12px); height: 24px; }
 .theme-black .cell .arrow.left { left: 2px; }
 .theme-black .cell .arrow.right { right: 2px; }
-.theme-black .bar { color: rgb(187 182 182); font-size: 18px; }
+.theme-black .bar { color: rgb(187 182 182); font-size: 18px; font-family: 'DIN Bold 18', sans-serif; }
 /* Summaries: entries sized by line count like messages; text from x=70 (kids: x=185) */
 .summary { position: relative; width: 720px; display: flex; align-items: center; background: #000 0 0 / 100% 100%; }
-.summary .text { width: 100%; padding: 0 50px 0 70px; overflow: hidden; text-shadow: 2px 2px 0 rgb(22 24 26); }
+.summary .text { width: 100%; padding: 0 50px 0 70px; overflow: clip; overflow-clip-margin: 2px; text-shadow: 2px 2px 0 rgb(22 24 26); }
 .summary .text img { display: inline-block; position: static; height: 20px; margin: -3px 0; vertical-align: top; }
 .summary.kids .text { padding-left: 185px; max-height: 96px; }
-.summary .kidstitle { color: #66ccff; font-size: 21px; }
+.summary .kidstitle { color: #66ccff; font-size: 21px; font-family: 'DIN Bold 21', sans-serif; }
 .summary.hotlist .text { padding-left: 185px; max-height: 96px; }
 .summarybar { width: 720px; display: flex; align-items: center; justify-content: center; padding: 0 50px 0 70px;
   background: #000 0 0 / 100% 100%; text-shadow: 2px 2px 0 rgb(22 24 26); white-space: nowrap; overflow: hidden; }
 /* Spotlight banners: "Ch N" in the silver corner (x 70-176), text from x=190, 20px with 21px heads */
 .bannerscene { position: relative; width: 720px; background: #000 no-repeat 0 0; }
 .bannerscene .chan { position: absolute; left: 70px; width: 106px; bottom: 0; height: 26px; line-height: 26px; text-align: center;
-  font-size: 21px; letter-spacing: -2px; color: rgb(22 24 26); white-space: nowrap; overflow: hidden; }
+  font-size: 21px; font-family: 'DIN Bold 21', sans-serif; letter-spacing: -1px; color: rgb(22 24 26); white-space: nowrap; overflow: hidden; }
 .bannerscene .btext { position: absolute; left: 190px; right: 50px; top: 0; bottom: 0; display: flex; align-items: center;
-  font-size: 20px; line-height: 20px; overflow: hidden; text-shadow: 2px 2px 0 rgb(22 24 26); }
+  font-size: 20px; font-family: 'DIN Bold 20', sans-serif; line-height: 20px; overflow: hidden; text-shadow: 2px 2px 0 rgb(22 24 26); }
 .bannerscene .btext > div { max-height: 100%; overflow: hidden; }
-.bannerscene .big { font-size: 21px; }
+.bannerscene .big { font-size: 21px; font-family: 'DIN Bold 21', sans-serif; }
 .bannerscene img, .summary.ondemand img { display: inline-block; position: static; height: 20px; margin: -3px 0; vertical-align: top; }
 /* Sponsored Group: 48 lines, three 16-line rows of 17px text, x 148-670 */
 .groupscene { position: relative; width: 720px; height: 48px; background: #1b1b1d; }
-.groupscene .gtext { position: absolute; left: 148px; width: 522px; top: 0; font-size: 17px; line-height: 16px; color: rgb(240 240 240);
+.groupscene .gtext { position: absolute; left: 148px; width: 522px; top: 0; font-size: 17px; font-family: 'DIN Bold 17', sans-serif; line-height: 16px; color: rgb(240 240 240);
   white-space: nowrap; overflow: hidden; text-shadow: 2px 2px 0 rgb(22 24 26); }
 /* Banner Summary: 116 lines; logo [45,0,205,86], channel [70,86,180,116], schedule [180,0,700,34], columns at 250 and 470 */
 .eventsscene { position: relative; width: 720px; height: 116px; background: #000 no-repeat 0 0; }
 .eventsscene .elogo { left: 45px; top: 0; width: 160px; height: 86px; object-fit: contain; }
 .eventsscene .echan { position: absolute; left: 70px; width: 110px; top: 86px; height: 30px; line-height: 30px; text-align: center;
-  font-size: 20px; color: rgb(22 24 26); }
-.eventsscene .esched { position: absolute; left: 180px; width: 520px; top: 0; height: 34px; line-height: 34px; font-size: 22px;
+  font-size: 20px; font-family: 'DIN Bold 20', sans-serif; color: rgb(22 24 26); }
+.eventsscene .esched { position: absolute; left: 180px; width: 520px; top: 0; height: 34px; line-height: 34px; font-size: 22px; font-family: 'DIN Bold 22', sans-serif;
   font-style: italic; text-shadow: 2px 2px 0 rgb(22 24 26); white-space: nowrap; overflow: hidden; }
-.eventsscene .ecol { position: absolute; top: 32px; width: 215px; font-size: 22px; line-height: 26px; white-space: nowrap; overflow: hidden;
+.eventsscene .ecol { position: absolute; top: 32px; width: 215px; font-size: 22px; font-family: 'DIN Bold 22', sans-serif; line-height: 26px; white-space: nowrap; overflow: hidden;
   text-shadow: 2px 2px 0 rgb(22 24 26); }
 .eventsscene .ecol.one { left: 250px; }
 .eventsscene .ecol.two { left: 470px; }
 /* SBE Promo: 72 lines, the tune-in channel at the bottom of x 78-238 */
 .promoscene { position: relative; width: 720px; height: 72px; background: #000 no-repeat center; }
-.promoscene .tunein { position: absolute; left: 78px; width: 160px; bottom: 2px; text-align: center; font-size: 20px; color: #000; }
+.promoscene .tunein { position: absolute; left: 78px; width: 160px; bottom: 2px; text-align: center; font-size: 20px; font-family: 'DIN Bold 20', sans-serif; color: #000; }
 .timebar.tab .fill { width: calc(720px - var(--channel-width, 148px)); }
-.theme-black .summary .text { font: 18px/18px 'GuideDINMedium', sans-serif; color: rgb(187 182 182); text-shadow: none; }
+.theme-black .summary .text { font: 18px/18px 'DIN Medium 18', sans-serif; color: rgb(187 182 182); text-shadow: none; }
 .theme-black .summary .text img { margin: -1px 0; height: 18px; }
-.theme-black .timebar.tab .title { font-family: 'GuideDINMedium', sans-serif; }
-.theme-black .message .text { font: 17px/18px 'GuideDINMedium', sans-serif; color: rgb(187 182 182); text-shadow: none; }
+.theme-black .timebar.tab .title { font-family: 'DIN Medium 16', sans-serif; }
+.theme-black .message .text { font: 17px/18px 'DIN Medium 17', sans-serif; color: rgb(187 182 182); text-shadow: none; }
 
 /* ---- yellow: TV Guide Channel "yellow grid" (the "Gold" package) ---------------------------------
    Styles from the Gold package in the SWO distribution's database (node 226 "Gold"): Normal is
@@ -158,11 +152,11 @@ img { display: block; position: absolute; }
 .theme-yellow { --gold-shadow: 2px 2px 0 rgb(180 138 61); }
 .theme-yellow #guide { background: var(--grid-background) 0 0; }
 .theme-yellow .timebar, .theme-yellow .message, .theme-yellow .summary, .theme-yellow .summarybar { background-color: transparent; }
-.theme-yellow #clock { left: 0; top: 0; width: 137px; text-align: right; color: #000; text-shadow: none;
-  font: 20px/34px 'GuideZurich', sans-serif; letter-spacing: 1px; }
+.theme-yellow #clock { left: 0; top: 0; width: 138px; text-align: right; color: #000; text-shadow: none;
+  font: 20px/34px 'Zurich Bold Cn 20', sans-serif; letter-spacing: 2px; }
 .theme-yellow .timebar span { top: 0; color: #000; text-shadow: var(--gold-shadow);
-  font: 19px/34px 'GuideHumanist', sans-serif; letter-spacing: 1px; }
-.theme-yellow .timebar .slot { width: 175px; padding-left: 0; }
+  font: 19px/34px 'Humanist 777 19', sans-serif; letter-spacing: 1px; }
+.theme-yellow .timebar .slot { width: 175px; padding-left: 0; font-size: 22px; font-family: 'Humanist 777 22', sans-serif; } /* on air; the clock and call letters are 2 apart there */
 /* summary, weather and logo headers: text in [145,0,700,34] */
 .theme-yellow .timebar .title, .theme-yellow .timebar.weatherbar .title { left: 145px; width: 555px; padding-left: 0; }
 /* Channel box (ChannelBox): "<field name=Channel><br><font face="Zurich Cn BT" size=17pt><field name=Call_Letters>",
@@ -171,32 +165,36 @@ img { display: block; position: absolute; }
 .theme-yellow .channel { color: rgb(236 236 236); text-shadow: 2px 2px 0 #000; letter-spacing: 1px;
   background-size: 145px 62px; background-repeat: no-repeat; }
 .theme-yellow .channel div { left: 60px; width: 82px; }
-.theme-yellow .channel .number { top: 7px; font: 21px/21px 'GuideHumanist', sans-serif; letter-spacing: 1px; }
-.theme-yellow .channel .name { top: 28px; font: 17px/20px 'GuideZurich', sans-serif; letter-spacing: 1px; }
+.theme-yellow .channel .number { top: 9px; font: 21px/21px 'Humanist 777 21', sans-serif; letter-spacing: 1px; }
+.theme-yellow .channel .name { top: 30px; font: 17px/20px 'Zurich Bold Cn 17', sans-serif; letter-spacing: 2px; }
 .theme-yellow .channel.short .name { top: 20px; }
-.theme-yellow .cell .text { left: 18px; right: 15px; top: 4px; bottom: 1px; display: block; color: #000;
-  text-shadow: var(--gold-shadow); font: 22px/26px 'GuideHumanist', sans-serif; letter-spacing: 1px; }
+.theme-yellow .cell .text { left: 18px; right: 15px; top: 6px; bottom: 1px; display: block; color: #000;
+  text-shadow: var(--gold-shadow); font: 22px/24px 'Humanist 777 22', sans-serif; letter-spacing: 1px; }
+.theme-yellow .text { --space: 6px; }
+.theme-yellow .cell .text { --space: 7px; }
+.theme-blue .text { --space: 5px; }
+.bannerscene .btext { --space: 5px; }
 .theme-yellow .cell.movies .text { color: rgb(236 236 236); text-shadow: 2px 2px 0 rgb(50 0 0); }
 .theme-yellow .cell.sports .text { color: rgb(236 236 236); text-shadow: 2px 2px 0 rgb(0 50 0); }
 .theme-yellow .cell.ppv .text { color: rgb(236 236 236); text-shadow: 2px 2px 0 rgb(50 0 50); }
-.theme-yellow .cell.expanded .text { top: 2px; bottom: 0; }
+.theme-yellow .cell.expanded .text { top: 5px; bottom: 0; }
 .theme-yellow .cell.before .text { left: 26px; }
-.theme-yellow .cell.after .text { right: 24px; }
-.theme-yellow .cell .lines img { height: 22px; margin: 1px 0 -2px; }
+.theme-yellow .cell.after .text { right: 32px; } /* "SportsCen|tury" on air */
+.theme-yellow .cell .lines img { height: 24px; margin: -2px 0 2px; }
 .theme-yellow .cell .arrow { top: 8px; width: 12px; height: 46px; }
 .theme-yellow .cell .arrow.left { left: 10px; }
 .theme-yellow .cell .arrow.right { right: 10px; }
 .theme-yellow .bar { height: 36px; line-height: 36px; padding-top: 0; color: #000; text-shadow: var(--gold-shadow);
-  font: 19px/36px 'GuideHumanist', sans-serif; letter-spacing: 1px; }
-.theme-yellow .message .text { color: #000; text-shadow: var(--gold-shadow); font: 19px/24px 'GuideHumanist', sans-serif;
+  font: 19px/36px 'Humanist 777 19', sans-serif; letter-spacing: 1px; }
+.theme-yellow .message .text { color: #000; text-shadow: var(--gold-shadow); font: 19px/24px 'Humanist 777 19', sans-serif;
   letter-spacing: 1px; padding: 0 20px 0 75px; }
-.theme-yellow .summarybar { color: #000; text-shadow: var(--gold-shadow); font: 19px 'GuideHumanist', sans-serif;
+.theme-yellow .summarybar { color: #000; text-shadow: var(--gold-shadow); font: 19px/24px 'Humanist 777 19', sans-serif;
   letter-spacing: 1px; padding: 0 20px 0 75px; }
 /* summaries: 670-wide art; text 80 from the left, 25 from the right, white with a purple shadow,
    times and showtimes in #FAE94B */
 .theme-yellow .summary { background-size: 670px 100%; background-repeat: no-repeat; }
 .theme-yellow .summary .text { padding: 0 75px 0 80px; /* 25 inside the 670-wide art */ color: rgb(236 236 236); text-shadow: 2px 2px 0 rgb(50 0 50);
-  font: 20px/22px 'GuideHumanist', sans-serif; letter-spacing: 1px; }
+  font: 20px/22px 'Humanist 777 20', sans-serif; letter-spacing: 1px; }
 .theme-yellow .summary .text img { height: 24px; margin: -2px 0; }
 .theme-yellow .summary .run { color: #fae94b !important; }
 /* weather cell (Gold "Weather" scene: WthrCell3_Sx6 at [25,34]; Current [75,43,255,200]; days at
@@ -204,7 +202,7 @@ img { display: block; position: absolute; }
    panel, which starts under the 34-line header */
 .cellweather { height: 172px; background: no-repeat 25px 0; }
 .cellweather > div { position: absolute; color: #000; text-shadow: var(--gold-shadow);
-  font: 22px/26px 'GuideHumanist', sans-serif; letter-spacing: 1px; }
+  font: 22px/26px 'Humanist 777 22', sans-serif; letter-spacing: 1px; }
 .cellweather .wxplace { left: 281px; top: 17px; width: 388px; height: 26px; display: flex; align-items: center; }
 .cellweather .wxnow, .cellweather .wxday { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .cellweather .wxnow { left: 75px; top: 9px; width: 180px; height: 157px; justify-content: space-between; }
@@ -223,32 +221,31 @@ img { display: block; position: absolute; }
    22,24,26 shadow, centred vertically, 5 padding each side, line-spacing -8. Header: 18, 236,
    centred. Clock: 18, 236, centred from x=57 ("%#I:%M"; the satellite packages add " ET"). Channel
    box as silver (DIN Black 20 call letters over DIN Bold 19 number, 36 grey, from x=57). */
-.theme-blue { --blue-font: 'GuideHumanist521', 'GuideHumanist521Stand', sans-serif; }
 .theme-blue #guide { background: var(--grid-background) 0 0; }
 .theme-blue #clock { left: 57px; top: 0; width: 91px; text-align: center; color: rgb(236 236 236);
-  text-shadow: 2px 2px 0 rgb(22 24 26); font: 18px/24px var(--blue-font); letter-spacing: 1px; }
+  text-shadow: 2px 2px 0 rgb(22 24 26); font: 18px/24px 'Humanist 521 18', sans-serif; letter-spacing: 1px; }
 .theme-blue.nownext #clock { left: 0; width: 148px; }
-.theme-blue .timebar span { top: 0; color: rgb(236 236 236); font: 18px/24px var(--blue-font); letter-spacing: 1px; }
+.theme-blue .timebar span { top: 0; color: rgb(236 236 236); font: 18px/24px 'Humanist 521 18', sans-serif; letter-spacing: 1px; }
 .theme-blue .timebar .slot { padding-left: 20px; }
-.theme-blue .timebar .title { font-size: 19px; }
+.theme-blue .timebar .title { font-size: 19px; font-family: 'Humanist 521 19', sans-serif; }
 .theme-blue .cell .text { left: 5px; right: 5px; top: 0; bottom: 0; display: flex; align-items: center; color: rgb(236 236 236);
-  font: 19px/20px var(--blue-font); letter-spacing: 1px; }
+  font: 19px/20px 'Humanist 521 19', sans-serif; letter-spacing: 1px; }
 .theme-blue .cell.before .text { left: 20px; }
 .theme-blue .cell.after .text { right: 18px; }
 .theme-blue .cell .lines { width: 100%; }
-.theme-blue .bar { font: 19px/22px var(--blue-font); color: rgb(236 236 236); letter-spacing: 1px; }
-.theme-blue .message .text { font: 19px/20px var(--blue-font); letter-spacing: 1px; }
-.theme-blue .summary .text { padding: 0 65px 0 70px; font: 19px/20px var(--blue-font); letter-spacing: 1px; }
+.theme-blue .bar { font: 19px/22px 'Humanist 521 19', sans-serif; color: rgb(236 236 236); letter-spacing: 1px; }
+.theme-blue .message .text { font: 19px/20px 'Humanist 521 19', sans-serif; letter-spacing: 1px; }
+.theme-blue .summary .text { padding: 0 65px 0 70px; font: 19px/20px 'Humanist 521 19', sans-serif; letter-spacing: 1px; }
 .theme-blue .summary .run { color: #fae94b !important; }
-.theme-blue .summarybar { font: 19px var(--blue-font); letter-spacing: 1px; }
+.theme-blue .summarybar { font: 19px/20px 'Humanist 521 19', sans-serif; letter-spacing: 1px; }
 .blueweather { height: 120px; background: no-repeat 0 0; }
 .blueweather > div { position: absolute; color: rgb(236 236 236); text-shadow: 2px 2px 0 rgb(22 24 26);
-  font: 18px/20px var(--blue-font); letter-spacing: 1px; }
+  font: 18px/20px 'Humanist 521 18', sans-serif; letter-spacing: 1px; }
 .blueweather .wxbox { top: 13px; height: 107px; display: flex; flex-direction: column; align-items: center; }
 .blueweather .wxicon { position: static; max-width: 80px; max-height: 60px; margin-top: 2px; }
-.blueweather .wxtemp { font-size: 18px; }
+.blueweather .wxtemp { font-size: 18px; font-family: 'Humanist 521 18', sans-serif; }
 .blueweather .wxplace { left: 166px; top: 4px; width: 182px; height: 112px; display: flex; flex-direction: column;
-  justify-content: center; text-align: right; font-size: 19px; line-height: 22px; }
+  justify-content: center; text-align: right; font-size: 19px; font-family: 'Humanist 521 19', sans-serif; line-height: 22px; }
 /* blue summaries: 670-wide art with its bar from x=60, on the steel-blue background */
 .theme-blue .summary, .theme-blue .message, .theme-blue .summarybar { background-color: transparent; }
 .theme-blue .summary { background-size: 670px 100%; background-repeat: no-repeat; }
@@ -265,17 +262,20 @@ body.enhanced #video { left: 110px; width: 500px; }
 body.enhanced #video-status { left: 110px; width: 500px; }
 
 /* The card's flicker filter (a vertical 1-2-1 blur, measured on a QEMU capture of the Tulsa card) runs
-   over everything the engine draws as text, in every theme; the art itself stays sharp. */
-.cell .text, .channel div, .timebar span, #clock, .summary .text, .summarybar .ftext, .bar .ftext, .message .text,
-.bannerscene .chan, .bannerscene .btext, .groupscene .gtext, .eventsscene .echan, .eventsscene .esched, .eventsscene .ecol,
+   over the text the engine draws, in every theme. The art and the badges stay sharp. */
+.ink, .channel div, .timebar span, #clock, .summarybar .ftext, .bar .ftext, .message .text,
+.bannerscene .chan, .groupscene .gtext, .eventsscene .echan, .eventsscene .esched, .eventsscene .ecol,
 .promoscene .tunein, .weather .wxname, .weather .wxtemp, .weather .wxplace { filter: url(#flicker); }
-.summarybar .ftext, .bar .ftext { display: inline-block; }
-/* fields (title, "(9:01p)", badges, coloured runs) are joined by a gap that keeps about 45% of a space:
-   3px narrower than DIN Bold 19's 5.4px space (+1 letter-spacing) on the Tulsa card. The other themes keep the
-   same share of their own font's space: Humanist 777 22 (7.5px) and Humanist 521 19 (6.2px). */
-.tight { word-spacing: -3px; }
-.theme-yellow .tight { word-spacing: -4.1px; }
-.theme-blue .tight { word-spacing: -3.4px; }
+.summarybar .ftext, .bar .ftext { display: block; width: 100%; text-align: center; }
+/* Between the fields of a template (joint() in guide.js): the engine's own sliver, 4 pixels, then the
+   field's leading space if it has one. --space is the width of the space in the font in use. Measured
+   on the Tulsa card's output and on a 2009 recording (silver) and on-air captures (yellow). */
+.text, .btext { --space: 4px; }
+.gap0 { letter-spacing: calc(4px - var(--space)); }
+.gap1 { letter-spacing: 5px; }
+.gap2 { letter-spacing: 9px; } /* yellow: before a badge and after the actors */
+.gap0 + img { margin-left: -1px !important; }
+.letters { margin-left: -3px !important; } /* <rating imgspace=-3> */
 
 /* Silver geometry from the same capture: programme text a line higher, 12px clear on the right
    (so "The Waterboy" wraps after "The" in one slot), arrow cells' text from x 20 with the arrow at 4,
@@ -283,8 +283,12 @@ body.enhanced #video-status { left: 110px; width: 500px; }
 .theme-silver .cell .text { transform: translateY(-1px); right: 12px; }
 .theme-silver .cell.after .text { right: 19px; }
 .theme-silver .cell.before .text { left: 20px; }
-.theme-silver .cell .arrow.left { left: 4px; }
-.theme-silver .channel .name, .theme-blue .channel .name { letter-spacing: 0; }
+.theme-silver .cell .arrow.left { left: 5px; }
+.theme-silver .cell .arrow.right { right: 5px; }
+.theme-silver .channel div { margin-top: 1px; }
+/* the header's shadow is black; the cells' is 22,24,26 */
+.theme-silver .timebar span { text-shadow: 2px 2px 0 #000; }
+.theme-silver .channel div, .theme-blue .channel div { letter-spacing: 0; }
 .theme-silver #clock { top: 3px; }
 
 
@@ -292,7 +296,7 @@ body.enhanced #video-status { left: 110px; width: 500px; }
    Header and clock as Gold's. Cells: DIN Bold 19, 236, line-spacing -8, a 1-pixel 22,24,26 shadow
    (extrusion-offset "1 1"). Channel box: DIN Black 20 over DIN Bold 19 from x=57, in 187,182,182. */
 .theme-black.genre .cell .text { left: 6px; right: 12px; top: -3px; bottom: 0; color: rgb(236 236 236);
-  font: 19px/20px 'GuideDIN', sans-serif; text-shadow: 1px 1px 0 rgb(22 24 26); }
+  font: 19px/20px 'DIN Bold 19', sans-serif; text-shadow: 1px 1px 0 rgb(22 24 26); }
 .theme-black.genre .cell .lines { max-height: none; }
 .theme-black.genre .cell.before .text { left: 20px; }
 .theme-black.genre .cell.after .text { right: 19px; }
@@ -302,12 +306,14 @@ body.enhanced #video-status { left: 110px; width: 500px; }
 .theme-black.genre .cell .arrow.right { right: 4px; }
 .theme-black.genre .channel { display: block; padding: 0; text-align: center; }
 .theme-black.genre .channel div { position: absolute; left: 57px; width: 105px; margin: 0; }
-.theme-black.genre .channel .name { font: 20px/20px 'GuideDINBlack', sans-serif; }
-.theme-black.genre .channel .number { font: 19px/20px 'GuideDIN', sans-serif; letter-spacing: 1px; }
-.theme-black.genre .message .text { font: 19px/20px 'GuideDIN', sans-serif; color: rgb(236 236 236); text-shadow: 1px 1px 0 rgb(22 24 26); }
-.theme-black.genre .bar { font-size: 19px; color: rgb(236 236 236); text-shadow: 1px 1px 0 rgb(22 24 26); }
+.theme-black.genre .channel .name { font: 20px/20px 'DIN Black 20', sans-serif; }
+.theme-black.genre .channel .number { font: 19px/20px 'DIN Bold 19', sans-serif; letter-spacing: 0; }
+.theme-black.genre .message .text { font: 19px/20px 'DIN Bold 19', sans-serif; color: rgb(236 236 236); text-shadow: 1px 1px 0 rgb(22 24 26); }
+.theme-black.genre .bar { font-size: 19px; font-family: 'DIN Bold 19', sans-serif; color: rgb(236 236 236); text-shadow: 1px 1px 0 rgb(22 24 26); }
 
 /* MovieScore strips (grd_mp_rating_*, 100x20) sit side by side on their own line */
 .bannerscene.moviepicks img[src*='grd_mp_rating'] { margin: 1px 6px 0 0; }
 /* Dish/DirecTV/PCTV Sponsored Group: on the grid's own background */
 .theme-blue .groupscene { background: var(--grid-background) 0 0; }
+.theme-yellow .summary .kidstitle { font: 21px/22px 'Humanist 777 21', sans-serif; }
+.theme-blue .summary .kidstitle { font: 21px/20px 'Humanist 521 21', sans-serif; }

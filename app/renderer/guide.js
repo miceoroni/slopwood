@@ -69,8 +69,66 @@ const root0 = () => document.documentElement.style;
 // copyright, dateline). The time-slot bar always stays, so the header can hand back to the grid.
 const off = (name) => (config.disable || []).includes(name);
 
-/** The gap the engine leaves between fields: narrower than a space (.tight in style.css). */
-const gap = () => el('span', 'tight', ' ');
+/**
+ * What goes between two fields of a template. The engine puts a sliver of its own (.gap0, narrower
+ * than a space) before every field that follows text, but nothing after a badge; the field's own
+ * leading space comes on top of that. Badges of one rating overlap by 3 pixels, as stored.
+ */
+function joint(before, after, lead) {
+  if (!before || before.br || after.br) return '';
+  if (before.badge) return lead && !after.badge ? ' ' : '';
+  return el('span', `gap${lead}`, ' ');
+}
+const isRating = (part) => /^rating_white_/.test(part.badge || '');
+
+/**
+ * Appends template fields (see Layout.cellText and Layout.summaryText): strings, {badge}, {br},
+ * {text, color, big} and {title, color}. `art` turns a badge's file name into a node, or null.
+ */
+function fillParts(target, parts, art) {
+  let before = null;
+  for (const part of parts) {
+    const text = typeof part === 'string' ? part : part.text || part.title || '';
+    const lead = part.badge ? T.badgeLead || 0 : text.length - text.trimStart().length;
+    let node;
+    if (part.br) node = el('br');
+    else if (part.badge) {
+      node = art(part.badge);
+      if (!node) continue;
+      if (before && isRating(before) && isRating(part)) node.classList.add('letters');
+    } else {
+      node = ink(text.trimStart(), part.title ? 'kidstitle' : part.big ? 'big' : typeof part === 'string' ? '' : 'run');
+      if (part.color) node.style.color = part.color;
+    }
+    target.append(joint(before, part, lead), node);
+    before = part;
+  }
+  return target;
+}
+
+/** A run of text as the engine drew it, through the flicker filter; badges beside it stay sharp. */
+const ink = (text, className = '') => el('span', `ink ${className}`.trim(), text);
+
+// Text that is centred, or whose block is: the original drew it on whole pixels, rounding down
+const CENTRED = '.slot, .title, .ftext, .channel div, .chan, .echan, .tunein, .wxname, .wxtemp';
+const MIDDLED = '.cell .lines, .summary .text, .message .text, .btext > div';
+
+/** Moves centred text that landed between two pixels back to the first one. */
+function settle(node) {
+  const scale = node.offsetWidth ? node.getBoundingClientRect().width / node.offsetWidth : 0;
+  if (!scale) return;
+  const left = (n) => n.getBoundingClientRect().left / scale;
+  const part = (v) => { const f = v - Math.floor(v + 0.02); return f > 0.02 ? f : 0; };
+  const range = document.createRange();
+  const across = node.querySelectorAll(CENTRED);
+  const shifts = [...across].map((n) => { range.selectNodeContents(n); return part(left(range) - left(node)); });
+  // centred text moves by half its indent
+  across.forEach((n, i) => { if (shifts[i]) n.style.textIndent = `${-2 * shifts[i]}px`; });
+  const top = node.getBoundingClientRect().top;
+  const down = node.querySelectorAll(MIDDLED);
+  const drops = [...down].map((n) => part((n.getBoundingClientRect().top - top) / scale));
+  down.forEach((n, i) => { if (drops[i]) { n.style.position = 'relative'; n.style.top = `${-drops[i]}px`; } });
+}
 
 /** Text in a bar that has its own art: wrapped so the flicker filter touches only the text. */
 const barText = (className, text) => {
@@ -96,7 +154,7 @@ function img(file, className) {
 /** A rating/CC badge in the theme's art for this kind of cell; nothing when the theme has none. */
 function badge(file, kind) {
   const art = T.images.badge(file, kind);
-  return art ? img(art) : document.createTextNode('');
+  return art ? img(art) : null;
 }
 const arrow = (side, kind) => (typeof T.images[side] === 'function' ? T.images[side](kind) : T.images[side]);
 
@@ -238,6 +296,7 @@ function setHeader(item) {
   if (key === headerKey) return false;
   headerKey = key;
   $('header-bar').replaceChildren(bar(item));
+  settle($('header-bar'));
   return true;
 }
 
@@ -307,12 +366,7 @@ function channelRow(channel) {
     const body = el('div', 'lines');
     text.append(body);
     const parts = T.cellText === 'gold' ? Layout.goldCellText(cell) : T.cellText === 'blue' ? Layout.blueCellText(cell) : T.expands ? Layout.cellText(cell) : Layout.plainCellText(cell);
-    parts.forEach((part, i) => {
-      // fields are separated by a gap narrower than a space (see .tight in style.css)
-      const sep = i < parts.length - 1 ? gap() : ' ';
-      if (typeof part === 'string') body.append(part, sep);
-      else body.append(badge(part.badge, kind), sep);
-    });
+    fillParts(body, parts, (file) => badge(file, kind));
     node.append(text);
     if (cell.before) node.append(img(arrow('left', kind), 'arrow left'));
     if (cell.after) node.append(img(arrow('right', kind), 'arrow right'));
@@ -363,27 +417,14 @@ function sizeMessage(node) {
   text.style.maxHeight = `${lines * T.messageLine}px`;
 }
 
-/** One summary entry; `part` kinds are described at Layout.summaryText. */
+/** One summary entry; see Layout.summaryText for its fields. */
 function summaryRow(item) {
   const node = el('div', `summary ${item.kind}`);
   const text = el('div', 'text');
   const words = item.kind === 'source' ? T.sourceText || 'source' : item.kind;
-  for (const part of Layout.summaryText(words, item.entry, T.plainSummaries || !T.expands, now())) {
-    if (typeof part === 'string') text.append(part, gap());
-    else if (part.badge && T.images.summaryBadge) text.append(img(T.images.summaryBadge(part.badge)), gap());
-    else if (part.badge) text.append(badge(part.badge, Layout.genre(item.entry.programme) || 'plain'), gap());
-    else if (part.br) text.append(el('br'));
-    else if (part.title) {
-      const t = el('span', 'kidstitle', part.title);
-      if (part.color) t.style.color = part.color;
-      text.append(t, gap());
-    }
-    else {
-      const run = el('span', 'run', part.text);
-      run.style.color = part.color;
-      text.append(run, gap());
-    }
-  }
+  const art = T.images.summaryBadge ? (file) => img(T.images.summaryBadge(file))
+    : (file) => badge(file, Layout.genre(item.entry.programme) || 'plain');
+  fillParts(text, Layout.summaryText(words, item.entry, T.plainSummaries || !T.expands, now()), art);
   node.append(text);
   return node;
 }
@@ -531,21 +572,6 @@ function summaryItems(kind) {
   }
 }
 
-/** Text parts (strings, badges, coloured or large runs, line breaks) into an element. */
-function fillParts(target, parts) {
-  for (const part of parts) {
-    if (typeof part === 'string') target.append(part, gap());
-    else if (part.badge) target.append(badge(part.badge, 'plain'), gap());
-    else if (part.br) target.append(el('br'));
-    else {
-      const run = el('span', part.big ? 'big' : 'run', part.text);
-      if (part.color) run.style.color = part.color;
-      target.append(run, gap());
-    }
-  }
-  return target;
-}
-
 /** HOT List / FAMILY FAVES / Movie Picks / SPORTS STOP / TV Guide banners: "Ch 26" bottom left, text from x=190. */
 function bannerScene(item) {
   const node = el('div', `bannerscene ${item.kind}`);
@@ -553,7 +579,7 @@ function bannerScene(item) {
   node.style.backgroundImage = `url('${IMG}${item.file}')`;
   node.append(el('div', 'chan', `Ch ${item.entry.channel.number || item.entry.channel.name}`));
   const text = el('div', 'btext');
-  text.append(fillParts(el('div'), Layout.bannerText(item.kind, item.entry)));
+  text.append(fillParts(el('div'), Layout.bannerText(item.kind, item.entry), (file) => badge(file, 'plain')));
   node.append(text);
   return node;
 }
@@ -605,9 +631,9 @@ function onDemandRow({ titles }) {
   titles.forEach((t, i) => {
     const m = typeof t === 'string' ? { title: t } : t;
     if (i) text.append(el('br'));
-    text.append(`"${m.title}"${m.year ? ` (${m.year})` : ''} `);
+    text.append(ink(`"${m.title}"${m.year ? ` (${m.year})` : ''}`), ' ');
     const [r] = Layout.ratingAssets(m.rating);
-    if (r) text.append(badge(r, 'plain'));
+    if (r) text.append(badge(r, 'plain') || '');
   });
   node.append(text);
   return node;
@@ -716,6 +742,7 @@ function append(item) {
   if (item.type === 'message') sizeMessage(node);
   if (item.type === 'summary') sizeSummary(node, item);
   if (item.type === 'ondemand') sizeOnDemand(node);
+  settle(node);
   queue.push({ item, el: node, height: node.offsetHeight });
 }
 
@@ -964,8 +991,7 @@ async function reload() {
   for (const k of ['dateline', 'footer']) root.setProperty(`--${k}-image`, `url('${IMG}${images[k]}')`);
   fit();
   addEventListener('resize', fit);
-  await Promise.all(['19px GuideDIN', '20px GuideDINBlack', '18px GuideDINMedium', '22px GuideZurich', '17px GuideZurichLight', '22px GuideHumanist', '19px GuideHumanist521']
-    .map((f) => document.fonts.load(f)));
+  await Promise.all([...document.fonts].map((f) => f.load()));
   // Badge widths affect line wrapping, so have them decoded before the first rows are measured.
   await Promise.all([preloadBadges(), preloadArt()]);
   windowStart = Layout.windowStart(now());

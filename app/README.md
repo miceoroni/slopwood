@@ -212,8 +212,9 @@ blue packages in the guide database: PCTV for cable, and Dish and DirecTV for sa
 Its look comes from the "Gold" package in the guide database of the SWO ("software only")
 distribution, from late 2026:
 - **The grid's rectangle:** `[0,252,720,484]`.
-- **Fonts:** Humanist 777 Bold 22 with letter-spacing 1 for listings; Zurich Bold Condensed 20 for
-  the clock; Humanist 19 for the bars.
+- **Fonts:** Humanist 777 Bold 22 with letter-spacing 1 for listings and the header's times (19 is
+  stored for those, 22 is what went out on air); Zurich Bold Condensed 20 for the clock; Humanist 19
+  for the other bars.
 - **Colours:** black text with a gold (180,138,61) 2-pixel shadow on yellow, and white text with
   dark red, green or purple shadows on movies, sports and PPV.
 - **Channel box:** the number over the call letters in Zurich Condensed 17.
@@ -458,6 +459,18 @@ Channel: `display-name`, `lcn`. Programme: `start`, `stop`, `title`, `sub-title`
 - Category picks the cell color: Movie/Film purple, Sports green, Children/Kids/Family blue,
   PPV purple, anything else grey.
 - A time with no zone offset is read as UTC, per the XMLTV spec.
+
+## How the text is drawn
+
+The original drew its text with Windows GDI: letters fitted to whole pixels, whole-pixel spacing, a
+hard two-pixel shadow, then a slight vertical blur against interlace flicker. A browser fits letters
+differently, so `assets/fonts/screen` holds each typeface already fitted at each size the guide uses
+(families such as `'DIN Bold 19'` in `renderer/fonts.css`). To use another size, add it to `SIZES` in
+`scripts/make-screen-fonts.py` and run the script; it needs Python with `freetype-py` and `fonttools`.
+
+The gaps between title, rating, year and actors follow the stored templates. Silver was checked
+against the Tulsa card's own output and yellow against on-air captures; blue and black follow the
+same rules, with no clean capture to check them against.
 
 ## Not reproduced
 
