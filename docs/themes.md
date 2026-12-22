@@ -56,6 +56,19 @@ blue packages in the guide database: PCTV for cable, and Dish and DirecTV for sa
 - **Extra scenes from the satellite packages:** what's coming up on one channel, the sponsored
   group, an events panel, the website promo and Programación en Español.
 
+### Arial Bold for the call letters
+
+On air the call letters were in Windows' Arial Bold. It is a licensed font, so the guide ships with a
+look-alike, Liberation Sans Bold. To use the real one, which Windows and macOS include:
+
+    pip install freetype-py fonttools
+    python3 scripts/make-screen-fonts.py --arial-bold
+
+(On Windows type `python` or `py` for `python3`.) If Arial Bold isn't installed, put the path of its file
+after `--arial-bold`. This writes `custom/arial-bold-17.woff`; restart the guide to see it, and delete
+the file to go back. With Docker it goes in `guide-data/custom/`. Keep the file to yourself: it is
+made from Arial, and git ignores `custom/`.
+
 ## Yellow
 
 `yellow` is TV Guide Channel's "yellow grid" from about 1999-2001, from the Hollywood build in

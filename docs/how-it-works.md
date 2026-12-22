@@ -14,7 +14,7 @@ The gaps between title, rating, year and actors follow the stored templates. Sil
 against the Tulsa card's own output, yellow against on-air captures and black against stills of Pop
 in January and April 2016, and blue against stills of a recording from May 2004. Blue's call letters
 were in Windows' Arial Bold, which can't be shipped: Liberation Sans Bold, made to the same widths,
-stands in for it.
+stands in for it, unless you add [your own copy](themes.md#arial-bold-for-the-call-letters).
 
 ## Not reproduced
 

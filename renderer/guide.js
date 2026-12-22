@@ -1072,6 +1072,15 @@ async function reload() {
   for (const k of ['dateline', 'footer']) root.setProperty(`--${k}-image`, `url('${IMG}${images[k]}')`);
   fit();
   addEventListener('resize', fit);
+  if (init.arialBold) {
+    // blue's call letters in the real Arial Bold; without it they stay in the stand-in, Swiss Bold 17
+    try {
+      document.fonts.add(await new FontFace('Arial Bold 17', `url("${init.arialBold}")`).load());
+      root.setProperty('--call-letters', "'Arial Bold 17'");
+    } catch (err) {
+      console.warn('custom/arial-bold-17.woff could not be used:', err.message);
+    }
+  }
   await Promise.all([...document.fonts].map((f) => f.load()));
   // Badge widths affect line wrapping, so have them decoded before the first rows are measured.
   await Promise.all([preloadBadges(), preloadArt()]);
