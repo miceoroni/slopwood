@@ -9,6 +9,11 @@ rounded kerning as a plain font for that size only.
 
     pip install freetype-py fonttools
     python3 scripts/make-screen-fonts.py      # writes assets/fonts/screen/ and renderer/fonts.css
+    python3 scripts/make-screen-fonts.py --arial-bold [arialbd.ttf]
+
+The second form cuts the blue grid's call letters from your own copy of Arial Bold (the installed one,
+if no file is given) into custom/, in the GUIDE_DATA folder if that is set. Arial can't be shipped, so
+neither the font nor what is cut from it belongs in the repository; git ignores custom/.
 """
 import os
 import sys
@@ -33,6 +38,14 @@ SIZES = {
     'Zurich Bold Cn': ('zurich-bold-condensed.ttf', [17, 20]),
     'Swiss Bold': ('liberation-sans-bold.ttf', [17]),  # stands in for Windows' Arial Bold
 }
+# where Windows, macOS and Linux (ttf-mscorefonts-installer, Fedora's msttcore-fonts) keep Arial Bold
+ARIAL_BOLD = [
+    os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Fonts', 'arialbd.ttf'),
+    '/System/Library/Fonts/Supplemental/Arial Bold.ttf',
+    '/Library/Fonts/Arial Bold.ttf',
+    '/usr/share/fonts/truetype/msttcorefonts/Arial_Bold.ttf',
+    '/usr/share/fonts/msttcore/arialbd.ttf',
+]
 UNIT = 64  # FreeType's fitted outlines are in 64ths of a pixel; keep them exact
 
 
@@ -126,9 +139,31 @@ def cut(source, size, family, out):
     fb.save(out)
 
 
+def cut_arial_bold(source):
+    source = source or next((f for f in ARIAL_BOLD if os.path.isfile(f)), None)
+    if not source:
+        sys.exit('Arial Bold is not installed here; give its file: --arial-bold path/to/arialbd.ttf')
+    try:
+        name = TTFont(source)['name'].getDebugName(4)
+    except Exception as err:
+        sys.exit(f'{source} could not be read as a font: {err}')
+    if name != 'Arial Bold':
+        sys.exit(f'{source} is {name}, not Arial Bold')
+    target = os.path.join(os.environ.get('GUIDE_DATA') or ROOT, 'custom')
+    os.makedirs(target, exist_ok=True)
+    for size in SIZES['Swiss Bold'][1]:
+        out = os.path.join(target, f'arial-bold-{size}.woff')
+        cut(source, size, f'Arial Bold {size}', out)
+        print(f'{os.path.normpath(out)} written from {source}. Restart the guide to use it.')
+
+
 def main():
     if freetype.version()[0] != 2:
         sys.exit('needs FreeType 2')
+    if sys.argv[1:2] == ['--arial-bold']:
+        return cut_arial_bold(sys.argv[2] if len(sys.argv) > 2 else None)
+    if len(sys.argv) > 1:
+        sys.exit('usage: make-screen-fonts.py [--arial-bold [arialbd.ttf]]')
     target = os.path.join(FONTS, 'screen')
     os.makedirs(target, exist_ok=True)
     css = ['/* Written by scripts/make-screen-fonts.py: each typeface as GDI drew it at one pixel size.',

@@ -342,6 +342,14 @@ test('cable company logos: a panel for every company, and only known ones are ac
   assert.match(R.validateSettings({ specialCells: 'easter' }).error, /specialCells/);
 });
 
+test('the call letters can use the Arial Bold a user adds, which stays out of the repository', () => {
+  const read = (...f) => fs.readFileSync(path.join(__dirname, '..', ...f), 'utf8');
+  assert.match(read('renderer', 'style.css'), /17px\/20px var\(--call-letters, 'Swiss Bold 17'\)/);
+  assert.match(read('renderer', 'guide.js'), /setProperty\('--call-letters', "'Arial Bold 17'"\)/);
+  assert.ok(read('main.js').includes("'arial-bold-17.woff'"));
+  for (const f of ['.gitignore', '.dockerignore']) assert.match(read(f), /^custom\/?$/m);
+});
+
 test('statistics: grid pulls follow the original procedure, and its events are logged', () => {
   let t = Date.parse('2026-12-22T20:05:00Z');
   const stats = createStats({ now: () => t, memory: () => 1000, statfs: () => ({ bavail: 3, bfree: 4, blocks: 10, bsize: 1024 ** 3 }) });

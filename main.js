@@ -215,10 +215,16 @@ function createWindow() {
   win.on('closed', () => { unwatch(); clearTimeout(revive); stopVideo(); stopWeather(); });
 
   ipcMain.removeHandler('init');
-  ipcMain.handle('init', () => ({ config: withLogo(config), offset }));
+  ipcMain.handle('init', () => ({ config: withLogo(config), offset, arialBold: arialBold() }));
   ipcMain.removeAllListeners('heartbeat');
   ipcMain.on('heartbeat', (_event, counts) => stats.heartbeat(counts));
   win.webContents.on('did-finish-load', stats.sceneSwitch);
+}
+
+/** The user's own Arial Bold, cut by scripts/make-screen-fonts.py --arial-bold, or null: it can't be shipped. */
+function arialBold() {
+  const file = path.join(DATA, 'custom', 'arial-bold-17.woff');
+  return fs.existsSync(file) ? pathToFileURL(file).href : null;
 }
 
 /**
