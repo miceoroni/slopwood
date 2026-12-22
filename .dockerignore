@@ -1,0 +1,17 @@
+node_modules
+docker/node_modules
+guide-data
+custom
+app
+.github
+test
+docs
+*.before-move
+*.broken
+xmltv.xml
+xmltv.xml.incoming
+*.tmp
+.git
+Dockerfile
+docker-compose.yml
+.dockerignore

@@ -1,0 +1,8 @@
+node_modules/
+guide-data/
+custom/
+xmltv.xml
+xmltv.xml.incoming
+*.tmp
+*.before-move
+*.broken

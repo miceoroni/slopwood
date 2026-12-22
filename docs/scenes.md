@@ -1,0 +1,143 @@
+# Scenes, messages and weather
+
+[Back to the README](../README.md)
+
+After each trip through the channels the guide shows a summary or banner, the weather and the station break.
+
+## Summaries and banners
+
+After each trip through the channels the guide shows one of the original's extra scenes, taking
+turns (`perPass` sets how many per trip). A scene with nothing to show is skipped, so the ones that
+need settings simply don't appear until you set them up.
+
+| Scene (`summaries.show` key) | Original scene | Shows |
+|---|---|---|
+| `movies` | Condensed Movie Summary | movies coming up, time and channel in pink; pay-per-view ones say PPV |
+| `sports` | Digital Sports Summary | sports coming up, each under its own "ESPN 26 at 8:00p" tab |
+| `kids` | Digital Kids Summary | Children/Kids/Family, with age badges |
+| `hotlist` | Source Summary (silver) | new episodes in channel order, "Here's what's hot on TV tonight" |
+| `plex` | Digital Plex Summary | movies on premium channels (HBO, Cinemax, Showtime, Starz, Encore, TMC, Epix, MGM...) |
+| `ppv` | Digital PPV Summary | Pay-Per-View movies (category, or a channel name with PPV) |
+| `specials` | Condensed SBE Summary | programmes in the "Special" category |
+| `hdtv` | HDTV Summary | programmes marked HD (not in the default list) |
+| `source` | Source Summary (yellow, blue) | "TBS on channel 13": what's coming up on one of your `source` channels, a different one each time. Blue lists each show's next three showings |
+| `hotlistBanner` | Hotlist Banner | the HOT List title picture, then a banner for each new episode |
+| `familyBanner` | FamilyFaves Banner | its title picture, then kids/family programmes with age-group backgrounds |
+| `moviePicks` | MoviePicks Banner | "How does it rate? Check our MovieScore", then movies with their star ratings from viewers, critics and TV Guide. Needs `star-rating` in the listings |
+| `sportsBanner` | SportsStop Banner | its title picture, then sports events that name the teams or event, with a background for each sport |
+| `tvguideBanner` | TVGuide Banner | what's on `tvguideChannel`, with that show's logo art when it is a TV Guide Network show. Only while the show has a description and ten minutes or more to run |
+| `ondemand` | Movie Summary | your `onDemand` titles, up to six |
+| `group` | SponsoredGroup Summary | the next three airings of `group.show` |
+| `events` | Banner Summary | an Olympics-style events panel from `events` |
+| `promo` | SBE Promo | "Visit us online at www.tvgn.tv" with a promo graphic |
+| `espanol` | Espanol Prevue Grid | your `espanol.channels` under "Programación en Español" |
+
+The black theme has only `movies`, the one summary its Gold package defined (`"blackStyle": "genre"`
+adds `group` and `promo`).
+
+How programmes are picked follows the original's stored procedures and settings:
+- **How far ahead:** a summary looks an hour ahead, then 90 minutes, then two hours, and stops at the
+  first window with something in it. `movies` goes on to 2 1/2 hours, until it has five. `hotlist` and
+  `source` look four hours ahead, the banners two, the Sports Stop banner six, and `specials` a day,
+  then a week or more (the guide keeps two days of listings in memory, so that is the limit).
+- **How many:** at most five, each title once. When more would fit the time, the ones shown longest ago
+  go first, so a long list takes turns.
+- **Left out:** programmes rated X or Adult.
+
+`lookahead` sets your own window in minutes, for example `{ "sports": 360 }`. `banners` sets how many
+programmes a banner scene shows, 1 to 5.
+
+```json
+"summaries": {
+  "show": ["movies", "hotlistBanner", "sports", "familyBanner", "kids", "moviePicks", "sportsBanner", "hotlist", "plex",
+           "tvguideBanner", "ppv", "source", "specials", "ondemand", "group", "events", "promo", "espanol"],
+  "perPass": 1,
+  "banners": 5,
+  "lookahead": { "sports": 360 },
+  "source": ["TBS", "USA", "HBO"],
+  "titles": { "movies": "Movies Tonight" },
+  "premium": "^(hbo|max|sho|starz)",
+  "tvguideChannel": "TVGN",
+  "onDemand": [{ "title": "The Dark Knight", "year": "2008", "rating": "PG-13" }, "Casablanca"],
+  "group": { "title": "Look-A-Like Marathon", "show": "Look-A-Like" },
+  "events": { "title": "Winter Games", "logo": "olymp_nbc.png", "channel": "NBC 4",
+              "from": "2026-02-06T19:00", "until": "2026-02-22T23:00",
+              "events": ["Figure Skating", "Alpine Skiing", "Speed Skating", "Bobsled", "Curling", "Hockey"] },
+  "promos": [{ "image": "promo_tvgn.png", "channel": "TVGN 46" }],
+  "espanol": { "channels": ["UNIV", "TELE"] }
+}
+```
+
+- `titles` replaces any tab title. The defaults are the ones stored in the original's settings, such as
+  "Movies Coming Up on Digital Cable" and "Summary of Digital PPV". Only "Specials" and "Movie Picks"
+  are ours.
+- `premium` is a regular expression for the premium channels' call letters.
+- `events.logo` can be `olymp_nbc.png`, `olymp_usa.png`, `olymp_msnbc.png`, `olymp_cnbc.png`,
+  `olymp_bravo.png`, `olymp_telemundo.png` or `olymp_hd.png`; the panel disappears after `until`.
+- `promos[].image` is a 720x72 picture in `assets/images` (`promo_tvgn.png` and `promo_pop.png` are
+  included). With no `promos`, the TV Guide (or Pop, with `"logo": "pop"`) one is shown.
+
+## Message blocks
+
+Put your own messages between channels by editing `messages.json` (next to `xmltv.xml`). The guide
+reloads when you save it, so no restart is needed. Each block is a full-width bar like the original's
+"Message Channel" rows, sized for its text: up to 6 lines in the silver theme, 4 in the black one.
+
+```json
+[
+  { "text": "Welcome to Channel 5 Cable", "at": "start" },
+  { "text": "Order HBO today and get your first month free.\nCall 1-800-555-0199.", "before": "HBO" },
+  { "text": "Local basketball Fridays at 7 on IPTV", "after": "12" },
+  { "text": "Holiday movie marathon tonight on TBS", "after": "TBS", "from": "2026-12-24T17:00", "until": "2026-12-26" }
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `text` | the message; `\n` starts a new line |
+| `before` / `after` | the channel it sits next to: call letters, number or XMLTV channel id (use one) |
+| `at` | `start` or `end` of the lineup, instead of `before`/`after` |
+| `from`, `until` | optional local date and time it shows between; a date alone means midnight |
+
+Mistakes (a channel that doesn't exist, a missing `text`, a bad date) are printed in the terminal
+and that block is skipped; the rest of the guide carries on.
+
+## Weather
+
+Set `weather.lat` and `weather.lon` in `config.json` to show local weather from the National Weather
+Service (api.weather.gov, US locations only). To find them, search your town on weather.gov: the
+forecast page's address ends in `lat=...&lon=...`.
+
+As in the original (`usp_grd_weather_display`), the panel shows the city, "Today" with the current
+conditions, and the next three days with high/low, without degree signs. It scrolls through after
+the last channel, and the scroll holds on it for 3 seconds. In page mode it is a page of its own.
+The data refreshes every 15 minutes. If weather.gov can't be reached for 3 hours, the panel is left
+out until it can.
+
+| Key | Values |
+|---|---|
+| `weather.lat`, `weather.lon` | your location; leave `null` to turn weather off |
+| `weather.city` | header text; empty uses the city weather.gov returns, e.g. `Davenport, IA` |
+| `weather.units` | `F` or `C` |
+| `weather.background` | `network` (TV Guide Network panel) or `channel` (TV Guide Channel panel) |
+| `weather.contact` | optional e-mail or site, sent to weather.gov as its terms ask |
+
+## Station break
+
+After the last channel (and any summary or banner, and the weather) the grid scrolls through: the `footer` line, the red banner, the logo, the
+time slots again and the date (the black theme has a logo panel only for Pop, a cable company or an
+uploaded logo, and its `footer` line comes after the banner). As in the 2009 captures, each red bar pushes the header's red part up
+as it arrives and then becomes the header; the clock box stays put.
+
+## Turning scenes off
+
+List anything you don't want in `disable`:
+
+```json
+"disable": ["ppv", "promo", "events", "weather", "logo"]
+```
+
+Names: any summary/banner key from the table under [Summaries and banners](#summaries-and-banners), plus `weather`, `messages` (your message blocks),
+`banner` (the red "You're watching" bar), `logo`, `copyright` (the `footer` line) and `dateline`.
+The time-slot bar in the station break always stays, so the header can hand back to the listings.
+`summaries.show` still sets which scenes take turns and in what order; `disable` wins over it.

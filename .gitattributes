@@ -1,0 +1,9 @@
+# Same bytes on every system: the container's script doesn't run with Windows line ends.
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.jpg binary
+*.gif binary
+*.ttf binary
+*.otf binary
+*.woff binary
