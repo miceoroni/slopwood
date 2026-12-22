@@ -9,10 +9,28 @@ installer and database.
     npm install
     npm start
 
+It runs on Windows, macOS and Linux and needs [Node.js](https://nodejs.org) 22.12 or newer.
+
+- **Linux:** install ffmpeg for the video (`sudo apt install ffmpeg`). If the guide stops with a message
+  about the "SUID sandbox helper" (Ubuntu 23.10 and later), start it with `npm start -- --no-sandbox`.
+- **macOS:** allow incoming connections if asked, or video and the remote page only work on the Mac itself.
+- **Windows:** the same goes for the firewall's question.
+
 Put your `xmltv.xml` in this folder (next to `package.json`). The guide reloads when the file changes.
 No file handy? `npm run sample` writes a demo one around the current time.
 
 `F` or `F11` toggles full screen, `Esc` leaves it, `M` mutes the video.
+
+### Updating from the version in the `app` folder
+
+The guide used to be in `app/`; it is now at the top of the repository. Stop the guide, update, then run
+`npm install` and `npm start` here.
+- `xmltv.xml` and an uploaded logo left in `app/` are moved over at the first start. So are `config.json` and
+  `messages.json` if they are still there; the ones they replace are kept as `*.before-move`.
+- If `git pull` refuses because you changed `config.json` or `messages.json`, run `git stash`, `git pull`,
+  `git stash pop`. Git carries your changes to the new place.
+- **Docker:** move your data folder yourself before starting: `mv app/guide-data guide-data`
+  (PowerShell: `Move-Item app/guide-data guide-data`). The container can't see the old one.
 
 ## Docker
 
@@ -38,8 +56,8 @@ For listings, copy an `xmltv.xml` in, use any source on the remote page, or make
 
     docker compose exec -u guide guide node scripts/make-sample.js
 
-On Docker Desktop (Windows, macOS) the guide may not notice a file changed from outside the
-container; press **Refresh listings** on the remote page.
+The guide notices a changed file within a few seconds, also on Docker Desktop (Windows, macOS) and
+network drives, which don't report changes themselves.
 
 **Video input** comes in on UDP port 6767 of the Docker host. `video.url` has to be
 `udp://0.0.0.0:6767` here, which is what a new `config.json` gets; change it if you copied one with
@@ -55,8 +73,8 @@ container; press **Refresh listings** on the remote page.
 | `STREAM_URL` | also send the MPEG-TS to a `udp://` or `rtp://` address |
 | `GUIDE_NOW` | preview another time, as below |
 
-To keep these files outside the app folder without Docker, set `GUIDE_DATA` to a folder that holds
-them.
+To keep these files outside the guide's folder without Docker, set `GUIDE_DATA` to another folder. It is
+made if needed and starts with the shipped settings.
 
 ## Guide height
 
@@ -593,6 +611,14 @@ In silver and blue, some programmes get a cell of their own, as TV Guide Network
 The lists, dates and rule come from the original's database (`cel_gridcell_*`, `usp_gridcell_update`);
 the word matching is added so that today's listings get the cells too. `specialCells` turns them off
 or keeps one all year, and the remote page has the same choice under Theme.
+
+## Checks
+
+    npm test         # the logic, in a second
+    npm run smoke    # runs the real guide for a minute: listings, video, a changed file, all four themes
+
+GitHub runs both on Windows, macOS and Linux for every pull request, and starts the container on Intel and
+ARM. On a Linux machine without a screen use `xvfb-run npm run smoke -- --no-sandbox`.
 
 ## Not reproduced
 

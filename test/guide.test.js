@@ -657,3 +657,142 @@ test('remote control: settings and listings go to the data folder when there is 
     fs.rmSync(data, { recursive: true, force: true });
   }
 });
+
+test('settings files: a byte order mark is fine, a mistake is never taken for an empty file', async () => {
+  const F = require('../lib/files');
+  const R = require('../lib/remote');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-files-'));
+  const file = path.join(dir, 'config.json');
+  assert.equal(F.readJson(file, 'none'), 'none');
+  fs.writeFileSync(file, '\uFEFF{"theme":"blue"}');
+  assert.deepEqual(F.readJson(file), { theme: 'blue' });
+
+  const broken = '{"theme":"blue", "remote": {"password": "x"},}';
+  fs.writeFileSync(file, broken);
+  fs.writeFileSync(path.join(dir, 'messages.json'), '[{"text":"Hi" "at":"start"}]');
+  const port = 20000 + (process.pid % 2000);
+  const stop = R.startRemote({ root: path.join(__dirname, '..'), data: dir, port, host: '127.0.0.1', getStatus: () => ({ status: {}, channels: [] }), onSettings: () => {}, onMessages: () => {} });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    await new Promise((done) => setTimeout(done, 100));
+    const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'hollywood' };
+    const url = `http://127.0.0.1:${port}`;
+    const res = await fetch(`${url}/api/settings`, { method: 'POST', headers, body: '{"theme":"black"}' });
+    assert.equal(res.status, 500);
+    assert.match((await res.json()).error, /config\.json could not be read/);
+    assert.equal(fs.readFileSync(file, 'utf8'), broken);
+    // the broken messages are kept beside the new ones
+    assert.equal((await fetch(`${url}/api/messages`, { method: 'PUT', headers, body: '[]' })).status, 200);
+    assert.match(fs.readFileSync(path.join(dir, 'messages.json.broken'), 'utf8'), /"Hi" "at"/);
+    // over the limit: a reply, not a dropped connection
+    const big = await fetch(`${url}/api/settings`, { method: 'POST', headers, body: 'x'.repeat(300 * 1024) });
+    assert.equal(big.status, 413);
+    assert.match(R.validateSettings({ disable: ['constructor'] }).error, /scene names/);
+  } finally {
+    console.warn = warn;
+    stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('replacing a file waits for a program that has it open', () => {
+  const { replaceFile } = require('../lib/files');
+  let tries = 0;
+  const busy = (n, code) => () => { if (++tries < n) throw Object.assign(new Error(code), { code }); };
+  replaceFile('a', 'b', busy(3, 'EPERM'));
+  assert.equal(tries, 3);
+  assert.throws(() => replaceFile('a', 'b', busy(9, 'ENOSPC')), /ENOSPC/);
+});
+
+test('changed files are noticed once they are complete, also without file events', async () => {
+  const { watchFiles } = require('../lib/files');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-watch-'));
+  const seen = [];
+  const real = fs.watch;
+  fs.watch = () => { throw new Error('not here'); };
+  const warn = console.warn;
+  console.warn = () => {};
+  const stop = watchFiles(dir, ['xmltv.xml'], (name) => seen.push([name, fs.readFileSync(path.join(dir, name), 'utf8')]), { pollMs: 20, settleMs: 150 });
+  fs.watch = real;
+  console.warn = warn;
+  try {
+    fs.writeFileSync(path.join(dir, 'other.txt'), 'x');
+    fs.writeFileSync(path.join(dir, 'xmltv.xml'), 'half');
+    await new Promise((r) => setTimeout(r, 80));
+    fs.appendFileSync(path.join(dir, 'xmltv.xml'), ' whole');
+    await new Promise((r) => setTimeout(r, 600));
+    assert.deepEqual(seen, [['xmltv.xml', 'half whole']]);
+  } finally {
+    stop();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('files left in the old app folder are brought over once', () => {
+  const { moveOldFiles } = require('../lib/move-old');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-move-'));
+  const put = (name, text) => { fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true }); fs.writeFileSync(path.join(root, name), text); };
+  const get = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+  const log = console.log;
+  console.log = () => {};
+  try {
+    put('config.json', 'shipped');
+    assert.deepEqual(moveOldFiles(root), []);
+    put('app/config.json', 'mine');
+    put('app/xmltv.xml', 'listings');
+    put('app/custom/logo.png', 'logo');
+    assert.deepEqual(moveOldFiles(root), ['xmltv.xml', 'custom', 'config.json']);
+    assert.deepEqual(['config.json', 'config.json.before-move', 'xmltv.xml', 'custom/logo.png'].map(get), ['mine', 'shipped', 'listings', 'logo']);
+    put('app/xmltv.xml', 'older');
+    put('app/config.json', 'again');
+    assert.deepEqual(moveOldFiles(root), []);
+    assert.deepEqual(['config.json', 'xmltv.xml'].map(get), ['mine', 'listings']);
+  } finally {
+    console.log = log;
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('listings: programmes outside the window are counted but not kept', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-window-'));
+  const file = path.join(dir, 'x.xml');
+  const prog = (start, stop, title) => `<programme channel="a" start="${start} +0000"${stop ? ` stop="${stop} +0000"` : ''}><title>${title}</title></programme>`;
+  fs.writeFileSync(file, `<tv><channel id="a"><display-name>ABC</display-name></channel><channel id="z"><display-name>ZZZ</display-name><lcn>none</lcn></channel>
+    ${prog('20261210100000', '20261210110000', 'Old')}${prog('20261212100000', '', 'Open')}${prog('20261212123000', '20261212130000', 'Next')}
+    ${prog('20261220100000', '20261220110000', 'Far')}</tv>`);
+  try {
+    const day = [Date.UTC(2026, 11, 12, 9), Date.UTC(2026, 11, 12, 12)];
+    const [a] = (await X.parseXmltv(file, ...day)).filter((c) => c.id === 'a');
+    assert.deepEqual(a.programmes.map((x) => [x.title, x.stop]), [['Open', Date.UTC(2026, 11, 12, 12, 30)]]);
+    assert.deepEqual(await X.countXmltv(file), { channels: 2, programmes: 4 });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('listings: a download for an address that was changed meanwhile is thrown away', async () => {
+  const { startXmltvPull } = require('../lib/listings');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-pull-'));
+  const reports = [];
+  let answer;
+  const pull = startXmltvPull({ url: 'http://old.local/x.xml' }, dir, (s) => reports.push(s), () => new Promise((r) => { answer = r; }));
+  try {
+    pull.stop();
+    answer({ ok: true, status: 200, headers: new Map(), arrayBuffer: async () => Buffer.from('<tv><channel id="a"/></tv>') });
+    await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(reports, []);
+    assert.equal(fs.existsSync(path.join(dir, 'xmltv.xml')), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('zap2it grab stops when its settings change; damaged video is reported', async () => {
+  const Z = require('../lib/zap2it');
+  let asked = 0;
+  const fetchImpl = async () => { asked++; return { ok: true, json: async () => ({ channels: [] }) }; };
+  await assert.rejects(Z.grabZap2it({ zipCode: '55555' }, { fetchImpl, delayMs: 0, cancelled: () => asked >= 2 }), /settings were changed/);
+  assert.equal(asked, 2);
+  assert.throws(() => V.segmenter(() => {})(Buffer.alloc(16)), /damaged/);
+});

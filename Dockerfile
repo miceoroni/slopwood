@@ -16,14 +16,15 @@ RUN apt-get update \
     libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libcups2t64 libdrm2 libgbm1 libgtk-3-0t64 \
     libnspr4 libnss3 libxcomposite1 libxdamage1 libxfixes3 libxkbcommon0 libxrandr2 \
   && rm -rf /var/lib/apt/lists/* \
-  && userdel -r ubuntu 2>/dev/null; useradd --uid 1000 --create-home guide
+  && { userdel -r ubuntu 2>/dev/null || true; } \
+  && useradd --uid 1000 --create-home guide
 
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 COPY --from=build /app ./
 COPY . .
-# The page finds an uploaded logo at custom/ in the app folder; the file itself is on the volume.
-RUN ln -s /data/custom custom && mkdir /data && chown guide:guide /data && chmod +x docker/entrypoint.sh
+# A checkout on Windows can give the script CRLF line ends, which Linux can't run.
+RUN sed -i 's/\r$//' docker/entrypoint.sh && chmod +x docker/entrypoint.sh && mkdir /data && chown guide:guide /data
 
 ENV GUIDE_DATA=/data TZ=America/Chicago
 VOLUME /data

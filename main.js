@@ -2,6 +2,7 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const { parseXmltv } = require('./lib/xmltv');
 const { startVideo } = require('./lib/video');
 const { startWeather } = require('./lib/weather');
@@ -11,6 +12,8 @@ const { startXmltvPull, installXmltv } = require('./lib/listings');
 const { grabZap2it } = require('./lib/zap2it');
 const COBRANDS = require('./lib/cobrands');
 const { createStats } = require('./lib/stats');
+const { readJson, watchFiles } = require('./lib/files');
+const { moveOldFiles } = require('./lib/move-old');
 
 const ROOT = __dirname;
 // Where config.json, messages.json, xmltv.xml and custom/ live: the app folder, unless GUIDE_DATA
@@ -19,6 +22,19 @@ const DATA = process.env.GUIDE_DATA ? path.resolve(process.env.GUIDE_DATA) : ROO
 const XMLTV = path.join(DATA, 'xmltv.xml');
 const MESSAGES = path.join(DATA, 'messages.json');
 const HOUR = 3600000;
+
+if (DATA === ROOT) moveOldFiles(ROOT);
+else {
+  // a new data folder starts with the shipped settings
+  try {
+    fs.mkdirSync(DATA, { recursive: true });
+    for (const name of ['config.json', 'messages.json']) {
+      if (!fs.existsSync(path.join(DATA, name))) fs.copyFileSync(path.join(ROOT, name), path.join(DATA, name));
+    }
+  } catch (err) {
+    console.warn(`GUIDE_DATA: ${err.message}`);
+  }
+}
 
 // GUIDE_NOW="2026-12-12T20:32" previews the guide as of another time (handy for old files).
 const offset = process.env.GUIDE_NOW ? Date.parse(process.env.GUIDE_NOW) - Date.now() || 0 : 0;
@@ -29,7 +45,7 @@ const stats = createStats({ dataDir: DATA, offset, memory: appMemory }); // for 
 
 function readConfig() {
   try {
-    return JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8'));
+    return readJson(path.join(DATA, 'config.json'), {}) || {};
   } catch (err) {
     console.warn('config.json ignored:', err.message);
     return {};
@@ -46,11 +62,10 @@ async function readGuide() {
   const now = Date.now() + offset;
   try {
     if (!fs.existsSync(XMLTV)) {
-      lastLoad = { at: Date.now(), channels: [], error: 'xmltv.xml was not found in the app folder' };
-      return { error: lastLoad.error };
+      return failed(DATA === ROOT ? 'xmltv.xml was not found in the guide folder' : 'xmltv.xml was not found in the data folder');
     }
     const channels = await parseXmltv(XMLTV, now - 6 * HOUR, now + 48 * HOUR);
-    if (!channels.length) return { error: 'xmltv.xml has no channels' };
+    if (!channels.length) return failed('xmltv.xml has no channels');
     const { messages, problems } = readMessages(MESSAGES);
     const known = (a) => channels.some((c) => [c.number, c.name, c.id].some((v) => String(v).toLowerCase() === a.toLowerCase()));
     for (const m of messages) {
@@ -60,14 +75,20 @@ async function readGuide() {
     lastLoad = { at: Date.now(), channels: channels.map((c) => ({ number: c.number, name: c.name })), problems };
     return { channels, messages };
   } catch (err) {
-    lastLoad = { at: Date.now(), channels: [], error: `xmltv.xml could not be read: ${err.message}` };
-    return { error: lastLoad.error };
+    return failed(`xmltv.xml could not be read: ${err.message}`);
   }
+}
+
+function failed(error) {
+  lastLoad = { at: Date.now(), channels: [], error };
+  return { error };
 }
 
 // One guide pixel = one screen pixel, whatever the desktop's display scaling.
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Windows and macOS stop drawing a window that is covered by another, which would freeze a capture of it.
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 let stopVideo = () => {};
 let stopWeather = () => {};
@@ -85,10 +106,12 @@ function setFetch(status) {
 /** config.zap2it: the built-in grabber, at start and every refreshHours (see lib/zap2it.js). */
 let zapTimer = null;
 let zapRunning = false;
+let zapWanted = 0; // goes up when the settings change, so a grab under way with the old ones stops
 function restartZap2it() {
   clearTimeout(zapTimer);
+  zapWanted++;
   const z = config.zap2it || {};
-  if (!z.enabled) return;
+  if (!z.enabled || zapRunning) return; // the running grab stops, then starts again if it is still on
   runZap2it();
 }
 function runZap2it() {
@@ -98,15 +121,24 @@ function runZap2it() {
   zapRunning = true;
   clearTimeout(zapTimer);
   const at = Date.now();
+  const mine = zapWanted;
+  const current = () => mine === zapWanted;
+  let ok = false;
   lastFetch = { at, source: 'zap2it', running: true, ok: true, progress: 'starting' };
-  grabZap2it(z, { log: (text) => { if (lastFetch && lastFetch.running) lastFetch.progress = text.replace(/^zap2it: /, ''); } })
-    .then((guide) => installXmltv(DATA, Buffer.from(guide.xml)))
-    .then((result) => { setFetch({ at: Date.now(), source: 'zap2it', ok: true, ...result }); console.log(`zap2it: ${result.channels} channels, ${result.programmes} programmes`); })
-    .catch((err) => { setFetch({ at: Date.now(), source: 'zap2it', ok: false, error: err.message }); console.warn('zap2it:', err.message); })
+  grabZap2it(z, { cancelled: () => !current(), log: (text) => { if (lastFetch && lastFetch.running) lastFetch.progress = text.replace(/^zap2it: /, ''); } })
+    .then((guide) => installXmltv(DATA, Buffer.from(guide.xml), current))
+    .then((result) => { ok = true; setFetch({ at: Date.now(), source: 'zap2it', ok: true, ...result }); console.log(`zap2it: ${result.channels} channels, ${result.programmes} programmes`); })
+    .catch((err) => {
+      if (!current()) { lastFetch = null; return; }
+      setFetch({ at: Date.now(), source: 'zap2it', ok: false, error: err.message }); console.warn('zap2it:', err.message);
+    })
     .finally(() => {
       zapRunning = false;
-      const hours = Math.max(1, Number((config.zap2it || {}).refreshHours) || 12);
-      if ((config.zap2it || {}).enabled) zapTimer = setTimeout(runZap2it, (lastFetch.ok ? hours : Math.min(hours, 1)) * 3600000);
+      if (!(config.zap2it || {}).enabled) return;
+      if (!current()) { runZap2it(); return; }
+      // at most a week: setTimeout can't wait over 24 days, and would go off at once
+      const hours = Math.min(168, Math.max(1, Number(config.zap2it.refreshHours) || 12));
+      zapTimer = setTimeout(runZap2it, (ok ? hours : 1) * HOUR);
     });
   return { ok: true };
 }
@@ -136,9 +168,10 @@ function createWindow() {
     backgroundColor: '#000000',
     autoHideMenuBar: true,
     title: 'TV Guide',
-    webPreferences: { preload: path.join(ROOT, 'preload.js') },
+    webPreferences: { preload: path.join(ROOT, 'preload.js'), backgroundThrottling: false },
   });
-  win.removeMenu(); // a menu bar would take rows out of the 480
+  // a menu bar would take rows out of the 480; on macOS the menu is at the top of the screen
+  if (process.platform !== 'darwin') win.removeMenu();
   win.setAspectRatio(config.aspect === 'tv' ? 4 / 3 : 3 / 2);
 
   restartWeather();
@@ -157,22 +190,29 @@ function createWindow() {
     });
   });
   win.webContents.on('before-input-event', (event, input) => {
-    if (input.type !== 'keyDown') return;
-    if (input.key === 'f' || input.key === 'F11') win.setFullScreen(!win.isFullScreen());
+    if (input.type !== 'keyDown' || input.control || input.meta || input.alt) return;
+    if (input.key.toLowerCase() === 'f' || input.key === 'F11') win.setFullScreen(!win.isFullScreen());
     else if (input.key === 'Escape') win.setFullScreen(false);
     else return;
     event.preventDefault();
   });
   win.loadFile(path.join(ROOT, 'renderer', 'index.html'));
 
-  // Watch the folder, not the file: most grabbers replace xmltv.xml rather than rewrite it.
-  let timer;
-  const watcher = fs.watch(DATA, (_event, name) => {
-    if (name !== 'xmltv.xml' && name !== 'messages.json') return;
-    clearTimeout(timer);
-    timer = setTimeout(() => !win.isDestroyed() && win.webContents.send('xmltv-changed'), 1500);
+  // The guide runs for weeks: start the page again if it crashes or runs out of memory.
+  let revive = null;
+  win.webContents.on('render-process-gone', (_event, details) => {
+    stopVideo();
+    stats.videoStopped();
+    if (details.reason === 'clean-exit') return;
+    console.warn(`the guide page stopped (${details.reason}); starting it again`);
+    clearTimeout(revive);
+    revive = setTimeout(() => { if (!win.isDestroyed()) win.reload(); }, 2000);
   });
-  win.on('closed', () => { watcher.close(); clearTimeout(timer); stopVideo(); stopWeather(); });
+
+  const unwatch = watchFiles(DATA, ['xmltv.xml', 'messages.json'], () => {
+    if (!win.isDestroyed()) win.webContents.send('xmltv-changed');
+  });
+  win.on('closed', () => { unwatch(); clearTimeout(revive); stopVideo(); stopWeather(); });
 
   ipcMain.removeHandler('init');
   ipcMain.handle('init', () => ({ config: withLogo(config), offset }));
@@ -192,7 +232,9 @@ function withLogo(c) {
   }
   if (c.logo !== 'custom') return c;
   const file = c.logoFile && path.join(DATA, c.logoFile);
-  if (file && file.startsWith(path.join(DATA, 'custom')) && fs.existsSync(file)) return c;
+  if (file && file.startsWith(path.join(DATA, 'custom') + path.sep) && fs.existsSync(file)) {
+    return { ...c, logoUrl: `${pathToFileURL(file)}?v=${c.logoVersion || 0}` }; // GUIDE_DATA can be anywhere
+  }
   console.warn(`logo: ${c.logoFile || 'the uploaded logo'} is missing; showing the built-in logo. Upload it again on the remote page.`);
   return { ...c, logo: 'network' };
 }

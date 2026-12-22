@@ -9,6 +9,8 @@ if (fs.existsSync(out) && !process.argv.includes('--force')) {
   process.exit(1);
 }
 
+fs.mkdirSync(path.dirname(out), { recursive: true });
+
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const stamp = (ms) => `${new Date(ms).toISOString().replace(/[-:T]/g, '').slice(0, 14)} +0000`;
 const M = 60000;

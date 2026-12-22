@@ -23,6 +23,7 @@ let scrollY = 0;
 let pageAge = 0;
 const lastShown = new Map(); // title -> when a summary last showed it, so summaries take turns
 let shownCount = 0;
+const MAX_SHOWN = 2000; // titles remembered; far more than two days of listings can show
 let headerKey = '';   // which bar the header shows (see keyOf)
 let weather = null;   // summary from lib/weather.js, or null when there is none to show
 let fieldClock = null; // steps whole lines when scrollMode is "tulsa", else null
@@ -114,15 +115,19 @@ const ink = (text, className = '') => el('span', `ink ${className}`.trim(), text
 const CENTRED = '.slot, .title, .ftext, .channel div, .chan, .echan, .tunein, .wxname, .wxtemp';
 const MIDDLED = '.cell .lines, .summary .text, .message .text, .btext > div';
 
+const measuring = document.createRange(); // one for all: every live range slows down changes to the page
+
 /** Moves centred text that landed between two pixels back to the first one. */
 function settle(node) {
   const scale = node.offsetWidth ? node.getBoundingClientRect().width / node.offsetWidth : 0;
   if (!scale) return;
   const left = (n) => n.getBoundingClientRect().left / scale;
   const part = (v) => { const f = v - Math.floor(v + 0.02); return f > 0.02 ? f : 0; };
-  const range = document.createRange();
+  const range = measuring;
   const across = node.querySelectorAll(CENTRED);
   const shifts = [...across].map((n) => { range.selectNodeContents(n); return part(left(range) - left(node)); });
+  range.setStart(document, 0); // let go of the row, which will be dropped
+  range.collapse(true);
   // centred text moves by half its indent
   across.forEach((n, i) => { if (shifts[i]) n.style.textIndent = `${-2 * shifts[i]}px`; });
   const top = node.getBoundingClientRect().top;
@@ -651,6 +656,8 @@ function sizeOnDemand(node) {
   node.style.backgroundImage = `url('${IMG}ng_vod_summary_sx${lines}.png')`;
 }
 
+const broken = new Set(); // scenes already warned about
+
 /** The summaries for this pass: `perPass` of them, taking turns, skipping empty ones. */
 function summaries() {
   const opts = config.summaries || {};
@@ -660,7 +667,13 @@ function summaries() {
   let used = 0;
   for (let i = 0; i < show.length && used < per; i++) {
     const kind = show[(turn * per + i) % show.length];
-    const rows = summaryItems(kind);
+    let rows = [];
+    try {
+      rows = summaryItems(kind);
+    } catch (err) { // a mistake in its settings (a bad summaries.premium, say) costs only this scene
+      if (!broken.has(kind)) console.warn(`summaries: ${kind} left out: ${err.message}`);
+      broken.add(kind);
+    }
     if (rows.length) {
       rows.forEach((r) => { r.scene = kind; });
       rows[rows.length - 1].endOf = kind; // for the "full set" pause
@@ -686,7 +699,7 @@ function buildPass() {
   if (config.message && !off('banner')) list.push({ type: 'banner' });
   if (footer && T.copyrightTab) list.push({ type: 'tab', color: 'red', text: footer, copyright: true });
   // an uploaded logo, Pop's and the cable companies' show in every theme (Gold had no logo panel of its own); "none" leaves it out
-  const customLogo = config.logo === 'custom' && config.logoFile;
+  const customLogo = config.logo === 'custom' && config.logoUrl;
   if ((T.logo || customLogo || ['pop', 'cable'].includes(config.logo)) && config.logo !== 'none' && !off('logo')) list.push({ type: 'logo' });
   list.push({ type: 'timebar' });
   if (!off('dateline')) list.push({ type: 'dateline' });
@@ -729,7 +742,12 @@ function append(item) {
   let node;
   let pending;
   count(item);
-  if (item.entry) lastShown.set(Layout.titleKey(item.entry.programme), ++shownCount);
+  if (item.entry) {
+    const key = Layout.titleKey(item.entry.programme);
+    lastShown.delete(key); // so that the first key is always the one shown longest ago
+    lastShown.set(key, ++shownCount);
+    if (lastShown.size > MAX_SHOWN) lastShown.delete(lastShown.keys().next().value);
+  }
   if (item.source) sourceTurn = item.source;
   if (item.type === 'channel') {
     pending = channelRow(item.channel);
@@ -746,12 +764,13 @@ function append(item) {
   else if (item.type === 'events') node = eventsScene(item);
   else if (item.type === 'promo') node = promoScene(item);
   else if (item.type === 'ondemand') node = onDemandRow(item);
-  else if (item.type === 'logo' && config.logo === 'custom' && config.logoFile) {
+  else if (item.type === 'logo' && config.logo === 'custom' && config.logoUrl) {
     // uploaded logo: centred in the theme's logo panel height, scaled down to fit
     node = el('div', 'logo custom');
     node.style.height = `${T.logoHeight || 116}px`;
     if (T.images.logoPanel) node.style.backgroundImage = `url('${IMG}${T.images.logoPanel}')`;
-    const pic = img(`../../${config.logoFile}?v=${config.logoVersion || 0}`);
+    const pic = img('');
+    pic.src = config.logoUrl;
     node.append(pic);
   } else if (item.type === 'logo' && T.images.logo && config.logo !== 'cable') {
     node = el('div', 'logo');
@@ -906,7 +925,18 @@ function tick() {
 }
 
 let last;
+let frameError = '';
 function frame(time) {
+  requestAnimationFrame(frame); // first: a mistake in one row must not stop the guide for good
+  try {
+    step(time);
+  } catch (err) {
+    if (err.message !== frameError) console.error('guide:', err);
+    frameError = err.message;
+  }
+}
+
+function step(time) {
   // Cap the step so a minimised window doesn't leap ahead when restored.
   const dt = Math.min(0.1, (time - (last ?? time)) / 1000);
   last = time;
@@ -918,7 +948,7 @@ function frame(time) {
       if (fieldClock) fieldClock.reset();
     } else if (queue.length) {
       const move = fieldClock ? fieldClock.advance(dt) : config.scrollSpeed * dt;
-      if (!move) return requestAnimationFrame(frame);
+      if (!move) return;
       scrollY += move;
       place(); // first, so a red bar can claim the header before its row is dropped
       while (queue.length && scrollY >= queue[0].height + BAR) {
@@ -929,7 +959,6 @@ function frame(time) {
       place();
     }
   }
-  requestAnimationFrame(frame);
 }
 
 /** native: the 720x480 frame pixel for pixel. tv: the same frame squeezed to 4:3, as on an SD set. */
@@ -979,14 +1008,23 @@ function preloadBadges() {
 
 let badges = []; // held so the decoded images stay cached
 
+let loads = 0;
 async function reload() {
-  data = await window.guide.load();
+  const mine = ++loads;
+  const fresh = await window.guide.load();
+  if (mine !== loads) return; // a later one is on its way
+  // a file that has gone or can't be read leaves the guide as it was; the remote page has the reason
+  if (fresh.error && data.channels && data.channels.length) return;
+  data = fresh;
   redraw();
 }
 
 (async function start() {
   const init = await window.guide.init();
   config = { ...config, ...init.config };
+  // set by hand to something that isn't a number, these would stop the guide
+  config.scrollSpeed = Number(config.scrollSpeed) > 0 ? Number(config.scrollSpeed) : 22;
+  config.pageSeconds = Number(config.pageSeconds) > 0 ? Number(config.pageSeconds) : 7;
   const user = config.pauses || {};
   P = { ...PAUSE_DEFAULTS, ...user,
     headerChange: { ...PAUSE_DEFAULTS.headerChange, ...(user.headerChange || {}) },

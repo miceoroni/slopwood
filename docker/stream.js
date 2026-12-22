@@ -15,7 +15,8 @@ const PORT = 8090;
 const RETRY_MS = 1000;
 const STALL_MS = 15000;
 const MAX_LAG = 8 * 1024 * 1024; // a player this far behind is dropped
-const HLS = fs.mkdtempSync(path.join(os.tmpdir(), 'hls-'));
+// always the same folder: a restarted container keeps its /tmp, and a new one each time would pile up
+const HLS = path.join(os.tmpdir(), 'guide-hls');
 
 /** One encode, sent to HLS files, to stdout (for /guide.ts) and to STREAM_URL if set. */
 function ffmpegArgs({ fps, bitrate, url, width, display }) {
@@ -43,6 +44,9 @@ const clients = new Set();
 let lastData = 0;
 
 function capture(args) {
+  // ffmpeg only deletes the segments it wrote itself
+  fs.rmSync(HLS, { recursive: true, force: true });
+  fs.mkdirSync(HLS);
   const child = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'inherit'] });
   const begun = Date.now();
   child.stdout.on('data', (chunk) => {
@@ -70,7 +74,8 @@ const FILES = {
 };
 
 function serve(req, res) {
-  const { pathname } = new URL(req.url, 'http://guide');
+  let pathname;
+  try { ({ pathname } = new URL(req.url, 'http://guide')); } catch { return res.writeHead(400).end(); }
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.writeHead(405).end();
   if (pathname === '/health') {
     const ok = Date.now() - lastData < 10000;

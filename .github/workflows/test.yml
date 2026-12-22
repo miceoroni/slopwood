@@ -1,0 +1,56 @@
+name: Test
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  desktop:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
+      # the runner's Ubuntu doesn't let Chromium make its sandbox; see "Linux" in README.md
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x800x24" npm run smoke -- --no-sandbox
+      - if: runner.os != 'Linux'
+        run: npm run smoke
+
+  docker:
+    name: docker (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build
+      - name: The picture flows, also after a restart
+        run: |
+          healthy() { for _ in $(seq 60); do curl -fs http://127.0.0.1:8090/health && curl -fs -o /dev/null http://127.0.0.1:8090/guide.m3u8 && return 0; sleep 1; done; return 1; }
+          healthy
+          docker compose restart
+          sleep 3
+          healthy
+          curl -fs http://127.0.0.1:8080/api/state | head -c 300
+      - if: failure()
+        run: docker compose logs

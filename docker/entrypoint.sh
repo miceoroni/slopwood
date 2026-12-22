@@ -19,7 +19,10 @@ if [ ! -e "$GUIDE_DATA/config.json" ]; then
 fi
 [ -e "$GUIDE_DATA/messages.json" ] || cp messages.json "$GUIDE_DATA/messages.json"
 
-XDG_RUNTIME_DIR=$(mktemp -d)
+# fixed names: /tmp survives a restart of the container, so new ones each time would pile up
+XDG_RUNTIME_DIR=/tmp/guide-run
+rm -rf "$XDG_RUNTIME_DIR"
+mkdir -m 700 "$XDG_RUNTIME_DIR"
 export XDG_RUNTIME_DIR
 export DISPLAY=:99 PULSE_SINK=guide
 # the window is 640 wide with "aspect": "tv", otherwise 720
@@ -29,7 +32,8 @@ export SCREEN_WIDTH
 trap 'trap - TERM INT; kill $(jobs -p) 2>/dev/null; wait; exit 0' TERM INT
 
 # both print harmless warnings, so their output is only shown if they don't start
-LOG=$(mktemp)
+LOG=/tmp/guide-start.log
+: > "$LOG"
 rm -f /tmp/.X99-lock
 Xvfb "$DISPLAY" -screen 0 "${SCREEN_WIDTH}x480x24" -nolisten tcp >>"$LOG" 2>&1 &
 pulseaudio -n --daemonize=no --exit-idle-time=-1 --log-level=error \

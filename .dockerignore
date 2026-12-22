@@ -2,6 +2,11 @@ node_modules
 docker/node_modules
 guide-data
 custom
+app
+.github
+test
+*.before-move
+*.broken
 xmltv.xml
 xmltv.xml.incoming
 *.tmp
