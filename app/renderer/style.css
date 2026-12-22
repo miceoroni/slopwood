@@ -46,10 +46,12 @@ img { display: block; position: absolute; }
 .wxicon { position: static; display: block; width: 75px; height: 31px; margin: 1px 0; }
 
 .channel { position: absolute; left: 0; top: 0; width: var(--channel-width, 148px); height: 100%; color: rgb(36 36 36); text-align: center;
-  background: var(--channel-image) 0 0 / 100% 100%; }
+  background: var(--channel-image) 0 0 / 100% min(48px, 100%) no-repeat; }
+/* the box keeps its size and margins at the top of a taller row, with the grid's background below it
+   (ChannelBox is stored as text-vertalign "top", and recordings show it) */
 .channel div { position: absolute; left: 57px; width: 91px; white-space: nowrap; overflow: hidden; }
-.channel .name { top: calc(4px + var(--dy, 0px)); font: 20px/20px 'DIN Black 20', sans-serif; letter-spacing: -1px; }
-.channel .number { top: calc(24px + var(--dy, 0px)); }
+.channel .name { top: 4px; font: 20px/20px 'DIN Black 20', sans-serif; letter-spacing: -1px; }
+.channel .number { top: 24px; }
 .channel.short .name { top: calc(50% - 11px); }
 .channel.short .number { display: none; }
 
@@ -88,7 +90,7 @@ img { display: block; position: absolute; }
 .theme-black .timebar .slot { width: 186px; padding-left: 0; }
 .theme-black .timebar .title { left: 162px; width: 558px; padding-left: 0; }
 .theme-black .timebar.copyright .title { width: 536px; white-space: pre; }
-.theme-black .channel { color: rgb(187 182 182); text-align: right; display: flex; align-items: center;
+.theme-black .channel { background-size: 100% 100%; color: rgb(187 182 182); text-align: right; display: flex; align-items: center;
   justify-content: flex-end; padding: 2px 4px 0 20px; white-space: nowrap; overflow: hidden; }
 .theme-black .channel div { position: static; width: auto; }
 .theme-black .channel .name { font: 18px/18px 'DIN Black 18', sans-serif; letter-spacing: 1px; }
@@ -237,7 +239,6 @@ img { display: block; position: absolute; }
 .theme-blue:not(.nownext) .timebar .fill { left: 151px; }
 .theme-blue:not(.nownext) #clockbox, .theme-blue:not(.nownext) .timebar .corner { width: 151px; background-size: 100% 100%; }
 .theme-blue .timebar .title, .theme-blue .timebar.weatherbar .title { left: 148px; width: 416px; padding: 0; overflow: visible; }
-.theme-blue .channel { background-size: 148px min(48px, 100%); background-repeat: no-repeat; }
 .theme-blue .channel div { left: 59px; }
 .theme-blue .channel .number { top: 3px; font: 20px/20px 'Zurich Bold Cn 20', sans-serif; letter-spacing: 1px; }
 .theme-blue .channel .name { top: 21px; font: 17px/20px 'Swiss Bold 17', sans-serif; }
@@ -319,7 +320,7 @@ body.enhanced #video-status { left: 110px; width: 500px; }
 .theme-black.genre .cell .arrow { top: calc(50% - 24px); height: 48px; }
 .theme-black.genre .cell .arrow.left { left: 4px; }
 .theme-black.genre .cell .arrow.right { right: 4px; }
-.theme-black.genre .channel { display: block; padding: 0; text-align: center; }
+.theme-black.genre .channel { background-size: 100% min(48px, 100%); display: block; padding: 0; text-align: center; }
 .theme-black.genre .channel div { position: absolute; left: 57px; width: 105px; margin: 0; }
 .theme-black.genre .channel .name { font: 20px/20px 'DIN Black 20', sans-serif; letter-spacing: 0; }
 .theme-black.genre .channel .number { font: 19px/20px 'DIN Bold 19', sans-serif; letter-spacing: 0; }

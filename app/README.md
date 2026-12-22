@@ -285,7 +285,8 @@ spotlight banners (`moviePicks` holds like them). List a scene with `false` to s
 `height` sets every listing row (default 48 in silver, 36 in black); `channels` sets individual
 channels by call letters, number or XMLTV id. Program text uses as many lines as fit; rows under 44
 in silver show "HBO 17" on one line. Expanded movie and sports rows can still grow taller than the
-height you set. In page mode a page holds as many rows of your height as fit.
+height you set. In a taller row the channel box keeps its normal size at the top, as in the original
+(except in the plain black grid, whose box fills the row). In page mode a page holds as many rows of your height as fit.
 
 ## Turning scenes off
 

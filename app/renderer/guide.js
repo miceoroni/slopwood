@@ -397,8 +397,6 @@ function sizeRow({ row, built, box, channel }) {
   const height = T.expands && lines > 2 ? Math.max(heights[lines], base) : base;
   row.style.height = `${height}px`;
   row.classList.toggle('custom', height !== T.rowHeight);
-  // keep the call letters and number together in the middle of a taller or shorter box
-  box.style.setProperty('--dy', `${(height - T.rowHeight) / 2}px`);
   if (T.expands && height < 44) {
     box.classList.add('short');
     box.firstChild.textContent = `${channel.name} ${channel.number}`.trim();
