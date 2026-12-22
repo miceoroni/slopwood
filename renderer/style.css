@@ -169,7 +169,8 @@ img { display: block; position: absolute; }
   background-size: 145px 62px; background-repeat: no-repeat; }
 .theme-yellow .channel div { left: 60px; width: 82px; }
 .theme-yellow .channel .number { top: 9px; font: 21px/21px 'Humanist 777 21', sans-serif; letter-spacing: 1px; }
-.theme-yellow .channel .name { top: 30px; font: 17px/20px 'Zurich Bold Cn 17', sans-serif; letter-spacing: 2px; }
+.theme-yellow .channel .name { top: 30px; left: 65px; width: 72px; font: 17px/20px 'Zurich Bold Cn 17', sans-serif; letter-spacing: 2px; }
+.theme-yellow .channel .name.tight { letter-spacing: 1px; }
 .theme-yellow .channel.short .name { top: 20px; }
 .theme-yellow .cell .text { left: 18px; right: 15px; top: 6px; bottom: 1px; display: block; color: #000;
   text-shadow: var(--gold-shadow); font: 22px/24px 'Humanist 777 22', sans-serif; letter-spacing: 1px; }

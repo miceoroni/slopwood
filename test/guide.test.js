@@ -350,6 +350,11 @@ test('the call letters can use the Arial Bold a user adds, which stays out of th
   for (const f of ['.gitignore', '.dockerignore']) assert.match(read(f), /^custom\/?$/m);
 });
 
+test('call letters fit the channel box: six at most, without HD or DT when that is too long', () => {
+  const shown = { FREFMHD: 'FREFM', KWQCHD: 'KWQCHD', 'WQAD-DT': 'WQAD', KHOUDT2: 'KHOU', PARAMNTHD: 'PARAMN', 'Disney Channel': 'Disney', 'A and E HD': 'A and', TNT: 'TNT', HD: 'HD' };
+  for (const [name, letters] of Object.entries(shown)) assert.equal(L.callLetters(name), letters);
+});
+
 test('statistics: grid pulls follow the original procedure, and its events are logged', () => {
   let t = Date.parse('2026-12-22T20:05:00Z');
   const stats = createStats({ now: () => t, memory: () => 1000, statfs: () => ({ bavail: 3, bfree: 4, blocks: 10, bsize: 1024 ** 3 }) });

@@ -70,6 +70,9 @@ Channel: `display-name`, `lcn`. Programme: `start`, `stop`, `title`, `sub-title`
 `desc`, `date`, `category`, `credits/actor`, `rating/value` (letters such as `TV-14 LV` get a second badge),
 `new`, `subtitles` (CC badge), `video/quality` (HD badge), `star-rating` (Movie Picks).
 
+- Call letters show at most six characters, the longest in the original's listings. Longer ones lose an
+  `HD`, `SD` or `DT` ending first, so `FREFMHD` shows as `FREFM`. Settings that name a channel still match
+  the full name.
 - A second, shorter `title` in the same language is the short title. Half-hour cells use it, and so do
   banners when the full title is over 32 characters.
 - `star-rating` values such as `3/4` or `7/10` become whole stars out of four. A `system` that names TV
