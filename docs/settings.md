@@ -9,7 +9,7 @@ most of them for you, without a restart.
 
 | Key | Values |
 |---|---|
-| `theme` | `silver` (TV Guide Network/Pop grid under a 720x240 video), `black` (the 2010 TV Guide Network "Gold" look: a two-row black strip under a 720x366 video), `yellow` (TV Guide Channel's yellow grid) or `blue` (TV Guide Channel's blue grid, about 2004-2007) |
+| `theme` | `silver` (TV Guide Network/Pop grid under a 720x240 video), `black` (the 2010 TV Guide Network "Gold" look: a two-row black strip under a 720x366 video), `yellow` (TV Guide Channel's yellow grid) or `blue` (TV Guide Channel's blue grid, about 2004-2007), or the folder name of [your own theme](custom-themes.md) |
 | `blackStyle` | black theme only: `gold` (plain cells) or `genre` (purple movies, green sports, 48-line rows) |
 | `blueHeader` | blue theme only: `times` (cable: times and local clock) or `nownext` (Dish/DirecTV: Now / Next / Later, clock in ET) |
 | `aspect` | `native` (720x480 pixel for pixel) or `tv` (squeezed to 640x480, as on an SD set) |

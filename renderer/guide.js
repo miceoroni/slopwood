@@ -1,8 +1,11 @@
 'use strict';
 /* global Layout, FieldClock */
 const IMG = '../assets/images/';
+let custom = null; // a theme of the user's own (lib/custom-themes.js), laid over a built-in one
+/** Address of an artwork file: the custom theme's own when it has one of that name. */
+const artUrl = (file) => (custom && custom.images[file.toLowerCase()]) || IMG + file;
 const ROW_HEIGHTS = { 2: 48, 3: 72, 4: 94, 5: 114, 6: 136 }; // the *_expanded_program artwork (silver)
-/* global THEMES, clockTime, Occasions */
+/* global THEMES, clockTime, Occasions, CustomTheme */
 let T = THEMES.silver;  // the active theme; set from config.theme at start
 let VIEW = 220;         // height of the grid: header plus rows
 let BAR = 24;           // height of the header and of every bar that can take its place
@@ -153,7 +156,7 @@ function el(tag, className, text) {
 
 function img(file, className) {
   const node = el('img', className);
-  node.src = IMG + file;
+  node.src = artUrl(file);
   node.alt = '';
   return node;
 }
@@ -200,7 +203,7 @@ function weatherPanel() {
   if (T.images.blueWeather) return blueWeather();
   const panel = el('div', 'weather');
   const bg = (config.weather && config.weather.background) === 'channel' ? 'weather_bkg_generic.png' : 'weather_bkg_tvgn.png';
-  panel.style.backgroundImage = `url('${IMG}${bg}')`;
+  panel.style.backgroundImage = `url('${artUrl(bg)}')`;
   if (!weather) return panel;
   const temp = (t) => (t === null || t === undefined ? '' : String(t));
   const boxes = [
@@ -231,7 +234,7 @@ function cellWeather() {
   // [275|405|535, 70, +130, 200]; the place name at [281,51,669,77]. Positions here are relative
   // to the panel, which starts under the 34-line header.
   const panel = el('div', 'weather cellweather');
-  panel.style.backgroundImage = `url('${IMG}wthrcell3_sx6.png')`;
+  panel.style.backgroundImage = `url('${artUrl('wthrcell3_sx6.png')}')`;
   if (!weather) return panel;
   const temp = (t) => (t === null || t === undefined ? '' : String(t));
   const place = el('div', 'wxplace', weather.city || '');
@@ -259,7 +262,7 @@ function cellWeather() {
  */
 function blueWeather() {
   const panel = el('div', 'weather blueweather');
-  panel.style.backgroundImage = `url('${IMG}hg_weather_grid.png')`;
+  panel.style.backgroundImage = `url('${artUrl('hg_weather_grid.png')}')`;
   if (!weather) return panel;
   const box = (centre, name, icon, temp) => {
     const b = el('div', 'wxbox');
@@ -417,7 +420,7 @@ function sizeRow({ row, built, box, channel }) {
     const tall = expands(c);
     c.node.classList.toggle('expanded', tall && lines > 2);
     const art = c.special ? specialArt(c.special, c.cell.span, tall ? lines : 2) : T.images.cell(c.kind, c.cell.span, lines, tall);
-    c.node.style.backgroundImage = `url('${IMG}${art}')`;
+    c.node.style.backgroundImage = `url('${artUrl(art)}')`;
     c.body.style.maxHeight = T.expands
       ? `${(tall ? Math.max(lines, baseLines) : baseLines) * cellLine()}px`
       : `${baseLines * 17}px`;
@@ -429,7 +432,7 @@ function sizeMessage(node) {
   const text = node.firstChild;
   const lines = Math.min(T.messageHeights.length, Math.max(1, Math.round(text.scrollHeight / T.messageLine)));
   node.style.height = `${T.messageHeights[lines - 1]}px`;
-  node.style.backgroundImage = `url('${IMG}${T.images.message(lines)}')`;
+  node.style.backgroundImage = `url('${artUrl(T.images.message(lines))}')`;
   text.style.maxHeight = `${lines * T.messageLine}px`;
 }
 
@@ -450,15 +453,15 @@ function sizeSummary(node, item) {
   if (T.fixedSummaries !== false && (item.kind === 'kids' || item.kind === 'hotlist')) { // fixed 100-line art
     node.style.height = '100px';
     node.style.backgroundImage = item.kind === 'kids'
-      ? `url('${IMG}ng_family_${Layout.kidsAge(item.entry.programme)}_summary_sx1.png')`
-      : `url('${IMG}ng_sbs_summary_sx1.png')`;
+      ? `url('${artUrl(`ng_family_${Layout.kidsAge(item.entry.programme)}_summary_sx1.png`)}')`
+      : `url('${artUrl('ng_sbs_summary_sx1.png')}')`;
     return;
   }
   const heights = T.summaryHeights || T.messageHeights;
   const line = T.summaryLine || T.messageLine;
   const lines = Math.min(heights.length, Math.max(1, Math.round(text.scrollHeight / line)));
   node.style.height = `${heights[lines - 1]}px`;
-  node.style.backgroundImage = `url('${IMG}${T.images.summary(item.kind, item.entry.programme, lines)}')`;
+  node.style.backgroundImage = `url('${artUrl(T.images.summary(item.kind, item.entry.programme, lines))}')`;
   text.style.maxHeight = `${lines * line}px`;
 }
 
@@ -592,7 +595,7 @@ function summaryItems(kind) {
 function bannerScene(item) {
   const node = el('div', `bannerscene ${item.kind}`);
   node.style.height = `${item.height}px`;
-  node.style.backgroundImage = `url('${IMG}${item.file}')`;
+  node.style.backgroundImage = `url('${artUrl(item.file)}')`;
   node.append(el('div', 'chan', `Ch ${item.entry.channel.number || Layout.callLetters(item.entry.channel.name)}`));
   const text = el('div', 'btext');
   text.append(fillParts(el('div'), Layout.bannerText(item.kind, item.entry), (file) => badge(file, 'plain')));
@@ -617,7 +620,7 @@ function groupScene(item) {
 /** Banner Summary (Olympics style): logo, channel, "EVENTS FROM ...", two columns of events. */
 function eventsScene({ ev }) {
   const node = el('div', 'eventsscene');
-  node.style.backgroundImage = `url('${IMG}${ev.background || 'win_olymp_events.png'}')`;
+  node.style.backgroundImage = `url('${artUrl(ev.background || 'win_olymp_events.png')}')`;
   if (ev.logo) node.append(img(ev.logo, 'elogo'));
   if (ev.channel) node.append(el('div', 'echan', ev.channel));
   const time = (v) => Layout.shortTime(Date.parse(v)).toUpperCase();
@@ -635,7 +638,7 @@ function eventsScene({ ev }) {
 /** SBE Promo: a 72-line graphic, with the tune-in channel at x=78-238 when given. */
 function promoScene({ promo }) {
   const node = el('div', 'promoscene');
-  node.style.backgroundImage = `url('${IMG}${promo.image}')`;
+  node.style.backgroundImage = `url('${artUrl(promo.image)}')`;
   if (promo.channel) node.append(el('div', 'tunein', promo.channel));
   return node;
 }
@@ -659,7 +662,7 @@ function sizeOnDemand(node) {
   const text = node.firstChild;
   const lines = Math.min(6, Math.max(1, Math.round(text.scrollHeight / T.messageLine)));
   node.style.height = `${T.messageHeights[lines - 1]}px`;
-  node.style.backgroundImage = `url('${IMG}ng_vod_summary_sx${lines}.png')`;
+  node.style.backgroundImage = `url('${artUrl(`ng_vod_summary_sx${lines}.png`)}')`;
 }
 
 const broken = new Set(); // scenes already warned about
@@ -764,7 +767,7 @@ function append(item) {
   else if (item.type === 'summary-bar') {
     node = barText('summarybar', item.text || '');
     node.style.height = `${item.height}px`;
-    node.style.backgroundImage = `url('${IMG}${item.file}')`;
+    node.style.backgroundImage = `url('${artUrl(item.file)}')`;
   } else if (item.type === 'banner-scene') node = bannerScene(item);
   else if (item.type === 'group') node = groupScene(item);
   else if (item.type === 'events') node = eventsScene(item);
@@ -774,14 +777,14 @@ function append(item) {
     // uploaded logo: centred in the theme's logo panel height, scaled down to fit
     node = el('div', 'logo custom');
     node.style.height = `${T.logoHeight || 116}px`;
-    if (T.images.logoPanel) node.style.backgroundImage = `url('${IMG}${T.images.logoPanel}')`;
+    if (T.images.logoPanel) node.style.backgroundImage = `url('${artUrl(T.images.logoPanel)}')`;
     const pic = img('');
     pic.src = config.logoUrl;
     node.append(pic);
   } else if (item.type === 'logo' && T.images.logo && config.logo !== 'cable') {
     node = el('div', 'logo');
     node.style.height = `${T.images.logo.height}px`;
-    node.style.background = `url('${IMG}${T.images.logo.file}')`;
+    node.style.background = `url('${artUrl(T.images.logo.file)}')`;
   } else if (item.type === 'logo' && config.logo === 'cable') {
     node = el('div', 'logo cable');
     node.append(img(`cobrand/${config.cableCompany}.webp`));
@@ -1049,8 +1052,45 @@ async function reload() {
   redraw();
 }
 
+/** The custom theme's fonts and styles; a font that can't be used leaves the base theme's in place. */
+async function applyCustom(base) {
+  const fonts = {};
+  for (const [part, font] of Object.entries(custom.fonts)) {
+    try {
+      document.fonts.add(await new FontFace(CustomTheme.family(part), `url("${font.url}")`).load());
+      fonts[part] = font;
+    } catch (err) {
+      console.warn(`theme ${custom.id}: the font for ${part} could not be used: ${err.message}`);
+    }
+  }
+  const style = el('style');
+  style.textContent = CustomTheme.css({ ...custom, fonts }, base, T);
+  document.head.append(style);
+  if (custom.css) {
+    const link = el('link');
+    link.rel = 'stylesheet';
+    link.href = custom.css;
+    await new Promise((done) => { link.onload = link.onerror = done; document.head.append(link); });
+  }
+  if (custom.images['hg_enhanced_bars_b.png']) $('enhanced-bars').src = artUrl('hg_enhanced_bars_b.png');
+  // the gaps between fields depend on how wide the font's space is (see .gap0 in style.css)
+  const pen = document.createElement('canvas').getContext('2d');
+  for (const [part, outer] of [['listings', 'cell'], ['movies', 'cell movies'], ['sports', 'cell sports'], ['family', 'cell family'],
+    ['ppv', 'cell ppv'], ['summaries', 'summary'], ['banners', 'bannerscene']]) {
+    if (!fonts[part]) continue;
+    const probe = el('div', outer);
+    const text = el('div', part === 'banners' ? 'btext' : 'text');
+    probe.append(text);
+    $('guide').append(probe);
+    pen.font = `${getComputedStyle(text).fontSize} "${CustomTheme.family(part)}"`;
+    probe.remove();
+    style.textContent += `\n${CustomTheme.SELECTORS[part].map((s) => `#guide ${s}`).join(', ')} { --space: ${pen.measureText(' ').width.toFixed(2)}px; }`;
+  }
+}
+
 (async function start() {
   const init = await window.guide.init();
+  custom = init.custom;
   config = { ...config, ...init.config };
   // set by hand to something that isn't a number, these would stop the guide
   config.scrollSpeed = Number(config.scrollSpeed) > 0 ? Number(config.scrollSpeed) : 22;
@@ -1075,6 +1115,8 @@ async function reload() {
     T.clock = (t) => `${clockTime(t)} ET`;
     T.nowNext = true;
   }
+  const base = T;
+  if (custom) T = CustomTheme.sized(T, custom.sizes);
   const [gridTop, gridBottom] = guideRect(config.guide);
   const standard = gridTop === T.gridTop && gridBottom - gridTop === T.gridHeight;
   T.gridTop = gridTop;
@@ -1087,7 +1129,7 @@ async function reload() {
   document.body.classList.add(`theme-${THEMES[config.theme] ? config.theme : 'silver'}`);
   document.body.classList.toggle('nownext', !!T.nowNext);
   document.body.classList.toggle('genre', blackGenre);
-  if (T.images.background) root0().setProperty('--grid-background', `url('${IMG}${T.images.background}')`);
+  if (T.images.background) root0().setProperty('--grid-background', `url('${artUrl(T.images.background)}')`);
   const images = T.images;
   const root = document.documentElement.style;
   root.setProperty('--video-height', `${T.videoHeight}px`);
@@ -1097,9 +1139,10 @@ async function reload() {
   root.setProperty('--grid-height', `${T.gridHeight}px`);
   root.setProperty('--bar', `${T.bar}px`);
   root.setProperty('--channel-width', `${T.channelWidth}px`);
-  root.setProperty('--channel-image', `url('${IMG}${images.channel}')`);
-  root.setProperty('--clock-image', `url('${IMG}${images.clock}')`);
-  for (const k of ['dateline', 'footer']) root.setProperty(`--${k}-image`, `url('${IMG}${images[k]}')`);
+  root.setProperty('--channel-image', `url('${artUrl(images.channel)}')`);
+  root.setProperty('--clock-image', `url('${artUrl(images.clock)}')`);
+  for (const k of ['dateline', 'footer']) root.setProperty(`--${k}-image`, `url('${artUrl(images[k])}')`);
+  if (custom) await applyCustom(base);
   fit();
   addEventListener('resize', fit);
   if (init.arialBold) {

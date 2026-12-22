@@ -13,6 +13,7 @@ const { grabZap2it } = require('./lib/zap2it');
 const COBRANDS = require('./lib/cobrands');
 const { createStats } = require('./lib/stats');
 const { readJson, watchFiles } = require('./lib/files');
+const { applyTheme } = require('./lib/custom-themes');
 const { moveOldFiles } = require('./lib/move-old');
 
 const ROOT = __dirname;
@@ -215,7 +216,7 @@ function createWindow() {
   win.on('closed', () => { unwatch(); clearTimeout(revive); stopVideo(); stopWeather(); });
 
   ipcMain.removeHandler('init');
-  ipcMain.handle('init', () => ({ config: withLogo(config), offset, arialBold: arialBold() }));
+  ipcMain.handle('init', () => ({ ...applyTheme(withLogo(config), DATA), offset, arialBold: arialBold() }));
   ipcMain.removeAllListeners('heartbeat');
   ipcMain.on('heartbeat', (_event, counts) => stats.heartbeat(counts));
   win.webContents.on('did-finish-load', stats.sceneSwitch);

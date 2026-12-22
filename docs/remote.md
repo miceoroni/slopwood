@@ -7,7 +7,7 @@
 While the guide runs, open `http://<guide computer>:8080/` in any browser on the network. The page
 lets you:
 - change the **video input** (address, fit, letterbox, enhanced side bars);
-- pick the **theme**;
+- pick the **theme**, including [your own](custom-themes.md);
 - set the **guide size**: any of the GRID sizes in the [Guide height](settings.md#guide-height) table, or the theme's
   default. A small preview shows where the video and the guide go;
 - switch between **scrolling, Tulsa scrolling and paging**. For either kind of scrolling you set the speed and the pauses, including

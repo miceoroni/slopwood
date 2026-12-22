@@ -45,6 +45,7 @@ See [Docker](docs/docker.md).
 |---|---|
 | [Settings](docs/settings.md) | every `config.json` setting, guide and row heights, scrolling and pauses |
 | [Themes](docs/themes.md) | the four looks, their variants, and the holiday cells |
+| [Your own themes](docs/custom-themes.md) | a theme folder with your artwork, colors, fonts and sizes |
 | [Scenes, messages and weather](docs/scenes.md) | summaries, banners, your own messages, the weather, the station break |
 | [Listings](docs/listings.md) | downloading, uploading, the built-in zap2it grabber, XMLTV fields |
 | [Video input](docs/video.md) | UDP, HTTP and HLS sources, with a test command |

@@ -8,6 +8,11 @@ const THEME_INFO = {
   blue: ['Blue', 'TV Guide Channel, about 2004-2007'],
 };
 let state = null;
+// a theme of the user's own (custom/themes) stands on a built-in one
+const customTheme = (t) => (Object.hasOwn(state.customThemes, t) ? state.customThemes[t] : null);
+const baseOf = (t) => (customTheme(t) || { base: t }).base;
+const themeName = (t) => (customTheme(t) || { name: (THEME_INFO[t] || [t])[0] }).name;
+const isGenre = (t) => baseOf(t) === 'black' && ((customTheme(t) || {}).blackStyle || $('black-style').value) === 'genre';
 
 function toast(text, ok = true) {
   const el = $('toast');
@@ -52,7 +57,7 @@ function renderStatus() {
   const l = s.listings;
   box.append(statusItem('Listings', !l ? 'not loaded yet' : l.error ? l.error : `${l.channels} channels, read ${ago(l.at)}`,
     !l ? 'secondary' : l.error ? 'danger' : 'success'));
-  box.append(statusItem('Theme', (THEME_INFO[state.settings.theme] || [state.settings.theme])[0], 'info'));
+  box.append(statusItem('Theme', themeName(state.settings.theme), 'info'));
   box.append(statusItem('Input', state.settings.video.url || 'none', state.settings.video.url ? 'info' : 'secondary'));
   const w = s.weather;
   const on = state.settings.weather.lat !== null && state.settings.weather.lat !== '';
@@ -99,11 +104,15 @@ const GUIDE_NAMES = {
 };
 const THEME_GUIDE = { silver: [240, 460], black: [366, 456], yellow: [252, 484], blue: [252, 484] };
 
-const themeGuide = (theme) => (theme === 'black' && $('black-style').value === 'genre' ? [366, 484] : THEME_GUIDE[theme] || [240, 460]);
+function themeGuide(theme) {
+  const [top, bottom] = isGenre(theme) ? [366, 484] : THEME_GUIDE[baseOf(theme)] || [240, 460];
+  const { sizes = {} } = customTheme(theme) || {};
+  return [sizes.top ?? top, sizes.bottom ?? bottom];
+}
 
 function guideLines(key, theme) {
   if (!key) return themeGuide(theme);
-  if (key === 'GRID' && theme === 'black') return [322, 448];
+  if (key === 'GRID' && baseOf(theme) === 'black') return [322, 448];
   return state.guides[key];
 }
 
@@ -114,7 +123,7 @@ function previewGuide() {
   $('pv-video').setAttribute('height', top);
   $('pv-guide').setAttribute('y', top);
   $('pv-guide').setAttribute('height', Math.max(0, b - top));
-  $('pv-guide').setAttribute('fill', { silver: '#b0b4ba', black: '#444', yellow: '#f2c46b', blue: '#728a9e' }[theme] || '#b0b4ba');
+  $('pv-guide').setAttribute('fill', { silver: '#b0b4ba', black: '#444', yellow: '#f2c46b', blue: '#728a9e' }[baseOf(theme)] || '#b0b4ba');
   $('pv-label').setAttribute('y', top / 2);
   $('pv-label').textContent = top < 100 ? '' : 'video';
 }
@@ -131,7 +140,7 @@ function renderLayout() {
   for (const [key, [top, bottom]] of Object.entries(state.guides)) {
     const o = document.createElement('option');
     o.value = key;
-    const [t, b] = key === 'GRID' && theme === 'black' ? [322, 448] : [top, bottom];
+    const [t, b] = key === 'GRID' && baseOf(theme) === 'black' ? [322, 448] : [top, bottom];
     o.textContent = `${GUIDE_NAMES[key] || key}: lines ${t}-${Math.min(480, b)}${t < 100 ? ', no video' : ''}`;
     sel.append(o);
   }
@@ -145,7 +154,7 @@ function renderLayout() {
   box.replaceChildren();
   for (const [key, [label, themes]] of Object.entries(state.scenes)) {
     const list = themes.split(' ');
-    const has = list.includes(theme) || (theme === 'black' && $('black-style').value === 'genre' && list.includes('blackgenre'));
+    const has = list.includes(baseOf(theme)) || (isGenre(theme) && list.includes('blackgenre'));
     const col = document.createElement('div');
     col.className = 'col';
     const wrap = document.createElement('div');
@@ -160,7 +169,7 @@ function renderLayout() {
     lab.className = `form-check-label${has ? '' : ' text-body-tertiary'}`;
     lab.htmlFor = input.id;
     lab.textContent = label;
-    if (!has) lab.title = `Not in the ${theme} theme`;
+    if (!has) lab.title = `Not in the ${themeName(theme)} theme`;
     wrap.append(input, lab);
     col.append(wrap);
     box.append(col);
@@ -207,7 +216,8 @@ function renderSettings() {
   const themes = $('themes');
   themes.replaceChildren();
   for (const t of state.themes) {
-    const [name, about] = THEME_INFO[t] || [t, ''];
+    const own = customTheme(t);
+    const about = own ? own.about || `Your theme, based on ${themeName(own.base)}` : THEME_INFO[t][1];
     const col = document.createElement('div');
     col.className = "col-sm-6 col-xl-3";
     col.innerHTML = `<input type="radio" class="btn-check" name="theme" autocomplete="off">
@@ -219,9 +229,15 @@ function renderSettings() {
     input.checked = t === theme;
     const label = col.querySelector('label');
     label.htmlFor = input.id;
-    label.querySelector('.theme-swatch').classList.add(`theme-${t}`);
-    label.querySelector('.fw-semibold').textContent = name;
+    label.querySelector('.theme-swatch').classList.add(`theme-${baseOf(t)}`);
+    label.querySelector('.fw-semibold').textContent = themeName(t);
     label.querySelector('.small').textContent = about;
+    if (own && own.problems.length) {
+      const note = document.createElement('div');
+      note.className = 'small text-warning mt-1 text-break';
+      note.textContent = own.problems.join('; ');
+      label.append(note);
+    }
     themes.append(col);
   }
 
@@ -350,7 +366,7 @@ $('theme-form').addEventListener('submit', (e) => {
   const picked = document.querySelector('input[name=theme]:checked');
   if (picked) {
     save('Theme', { theme: picked.value, blueHeader: $('blue-header').value, blackStyle: $('black-style').value, specialCells: $('special-cells').value },
-      `Theme set to ${(THEME_INFO[picked.value] || [picked.value])[0]}`);
+      `Theme set to ${themeName(picked.value)}`);
   }
 });
 $('weather-form').addEventListener('submit', (e) => {

@@ -19,7 +19,7 @@ password is set as usual (see [Remote control](remote.md)).
 
 **Your files** are in `guide-data/` next to `docker-compose.yml`: `config.json`, `messages.json`,
 `xmltv.xml` and `custom/`. The first start creates the two `.json` files. They stay when the image
-is rebuilt. To bring settings from an existing install, copy its files there before the first start.
+is rebuilt. [Your own themes](custom-themes.md) go in `guide-data/custom/themes/`. To bring settings from an existing install, copy its files there before the first start.
 For listings, copy an `xmltv.xml` in, use any source on the remote page, or make a demo one:
 
     docker compose exec -u guide guide node scripts/make-sample.js
