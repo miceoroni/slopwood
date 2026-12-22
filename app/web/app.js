@@ -1,0 +1,548 @@
+'use strict';
+/* global bootstrap */
+const $ = (id) => document.getElementById(id);
+const THEME_INFO = {
+  silver: ['Silver', 'TV Guide Network / Pop'],
+  black: ['Black', 'TV Guide Network "Gold", 2010'],
+  yellow: ['Yellow', 'TV Guide Channel, 1999-2003'],
+  blue: ['Blue', 'TV Guide Channel, about 2004-2007'],
+};
+let state = null;
+
+function toast(text, ok = true) {
+  const el = $('toast');
+  el.classList.toggle('text-bg-success', ok);
+  el.classList.toggle('text-bg-danger', !ok);
+  $('toast-text').textContent = text;
+  bootstrap.Toast.getOrCreateInstance(el, { delay: ok ? 2500 : 6000 }).show();
+}
+
+async function api(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'hollywood' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+const ago = (t) => {
+  if (!t) return 'never';
+  const s = Math.round((Date.now() - t) / 1000);
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
+};
+
+function statusItem(label, value, color) {
+  const div = document.createElement('div');
+  const dot = document.createElement('span');
+  dot.className = `status-dot bg-${color}`;
+  const b = document.createElement('span');
+  b.className = 'text-body-secondary me-1';
+  b.textContent = `${label}:`;
+  div.append(dot, b, value);
+  return div;
+}
+
+function renderStatus() {
+  const s = state.status || {};
+  const box = $('status');
+  box.replaceChildren();
+  const l = s.listings;
+  box.append(statusItem('Listings', !l ? 'not loaded yet' : l.error ? l.error : `${l.channels} channels, read ${ago(l.at)}`,
+    !l ? 'secondary' : l.error ? 'danger' : 'success'));
+  box.append(statusItem('Theme', (THEME_INFO[state.settings.theme] || [state.settings.theme])[0], 'info'));
+  box.append(statusItem('Input', state.settings.video.url || 'none', state.settings.video.url ? 'info' : 'secondary'));
+  const w = s.weather;
+  const on = state.settings.weather.lat !== null && state.settings.weather.lat !== '';
+  box.append(statusItem('Weather', !on ? 'off' : w ? `${w.city}${w.temp !== null ? `, ${w.temp}°` : ''} (${ago(w.fetchedAt)})` : 'waiting for weather.gov',
+    !on ? 'secondary' : w ? 'success' : 'warning'));
+}
+
+function renderToken() {
+  const token = state.settings.uploadToken;
+  $('upload-token').value = token || '';
+  $('token-off').disabled = !token;
+  const base = `${location.protocol}//${location.host}`;
+  $('upload-example').textContent = token
+    ? `curl -T xmlguide.xmltv -H "Authorization: Bearer ${token}" ${base}/api/xmltv\n\n`
+      + `zap2it fork (zap2itconfig.ini):\n[upload]\nurl: ${base}/api/xmltv\ntoken: ${token}`
+    : 'Make a token to turn uploads on.';
+}
+
+function renderFetch() {
+  const f = (state.status || {}).fetch;
+  const zap = f && f.source === 'zap2it';
+  const box = zap ? $('zap-status') : $('fetch-status');
+  $(zap ? 'fetch-status' : 'zap-status').textContent = '';
+  if (!f) { box.textContent = ''; return; }
+  if (f.running) {
+    box.className = 'small mt-3 text-info';
+    box.textContent = `Grabbing from zap2it… ${f.progress || ''}`;
+    $('zap-now').disabled = true;
+    return;
+  }
+  $('zap-now').disabled = false;
+  const what = zap ? 'Last zap2it grab' : f.source === 'upload' ? 'Last upload' : 'Last download';
+  box.className = `small mt-3 ${f.ok ? 'text-success' : 'text-danger'}`;
+  box.textContent = f.ok
+    ? `${what} ${ago(f.at)}: ${f.changed === false ? 'no change' : `new listings, ${f.channels} channels, ${f.programmes} programmes`}`
+    : `${what} ${ago(f.at)} failed: ${f.error}`;
+}
+
+const GUIDE_NAMES = {
+  GRID240: 'GRID240', GRID206: 'GRID 206', GRID268: 'GRID268', GRID: 'GRID', GRID366: 'GRID366',
+  GRIDSCROLLING164: 'GRID SCROLLING164', GRIDSCROLLING118: 'GRID SCROLLING118', GRIDSCROLLING90: 'GRID SCROLLING90',
+  GRIDTRANSPARENT118: 'GRID TRANSPARENT118', GRIDPAGING118: 'GRID PAGING118', GRIDPAGING90: 'GRID PAGING90',
+  GRIDFULLSCROLL: 'GRID FullScroll', GRIDOSM206: 'GRID OSM 206',
+};
+const THEME_GUIDE = { silver: [240, 460], black: [366, 456], yellow: [252, 484], blue: [252, 484] };
+
+function guideLines(key, theme) {
+  if (!key) return THEME_GUIDE[theme] || [240, 460];
+  if (key === 'GRID' && theme === 'black') return [322, 448];
+  return state.guides[key];
+}
+
+function previewGuide() {
+  const theme = (document.querySelector('input[name=theme]:checked') || {}).value || state.settings.theme;
+  const [top, bottom] = guideLines($('guide-size').value, theme);
+  const b = Math.min(480, bottom);
+  $('pv-video').setAttribute('height', top);
+  $('pv-guide').setAttribute('y', top);
+  $('pv-guide').setAttribute('height', Math.max(0, b - top));
+  $('pv-guide').setAttribute('fill', { silver: '#b0b4ba', black: '#444', yellow: '#f2c46b', blue: '#728a9e' }[theme] || '#b0b4ba');
+  $('pv-label').setAttribute('y', top / 2);
+  $('pv-label').textContent = top < 100 ? '' : 'video';
+}
+
+function renderLayout() {
+  const sel = $('guide-size');
+  sel.replaceChildren();
+  const theme = state.settings.theme;
+  const def = document.createElement('option');
+  def.value = '';
+  const [t0, b0] = THEME_GUIDE[theme] || [240, 460];
+  def.textContent = `Theme default (lines ${t0}-${Math.min(480, b0)})`;
+  sel.append(def);
+  for (const [key, [top, bottom]] of Object.entries(state.guides)) {
+    const o = document.createElement('option');
+    o.value = key;
+    const [t, b] = key === 'GRID' && theme === 'black' ? [322, 448] : [top, bottom];
+    o.textContent = `${GUIDE_NAMES[key] || key}: lines ${t}-${Math.min(480, b)}${t < 100 ? ', no video' : ''}`;
+    sel.append(o);
+  }
+  sel.value = state.settings.guide || '';
+  $('guide-note').textContent = state.settings.customGuide
+    ? 'config.json has a custom size (top/bottom lines); picking one here replaces it.'
+    : 'The grid sizes stored in the original guide database. The video fills the space above the guide.';
+  previewGuide();
+
+  const box = $('scenes');
+  box.replaceChildren();
+  for (const [key, [label, themes]] of Object.entries(state.scenes)) {
+    const has = themes.split(' ').includes(theme);
+    const col = document.createElement('div');
+    col.className = 'col';
+    const wrap = document.createElement('div');
+    wrap.className = 'form-check';
+    const input = document.createElement('input');
+    input.className = 'form-check-input';
+    input.type = 'checkbox';
+    input.id = `scene-${key}`;
+    input.value = key;
+    input.checked = !state.settings.disable.includes(key);
+    const lab = document.createElement('label');
+    lab.className = `form-check-label${has ? '' : ' text-body-tertiary'}`;
+    lab.htmlFor = input.id;
+    lab.textContent = label;
+    if (!has) lab.title = `Not in the ${theme} theme`;
+    wrap.append(input, lab);
+    col.append(wrap);
+    box.append(col);
+  }
+}
+
+const PAUSE_FLAGS = ['eachRow', 'expandedRows', 'messages', 'weather', 'logo'];
+function showScrollMode() {
+  const page = $('mode-page').checked;
+  $('scroll-opts').classList.toggle('d-none', page);
+  $('page-opts').classList.toggle('d-none', !page);
+}
+function renderScroll() {
+  const st = state.settings;
+  $(st.scrollMode === 'page' ? 'mode-page' : 'mode-continuous').checked = true;
+  $('scroll-speed').value = st.scrollSpeed;
+  $('page-secs').value = st.pageSeconds;
+  $('pause-rows').value = st.pauses.everyRows || 0;
+  $('pause-secs').value = st.pauses.seconds || 3;
+  for (const k of PAUSE_FLAGS) $(`pause-${k}`).checked = !!st.pauses[k];
+  showScrollMode();
+}
+
+function renderSettings() {
+  const { video, weather, theme } = state.settings;
+  $('video-url').value = video.url || '';
+  $('video-fit').value = video.fit || 'cover';
+  $('video-letterbox').checked = video.letterbox !== false;
+  $('video-enhanced').checked = !!video.enhanced;
+
+  const themes = $('themes');
+  themes.replaceChildren();
+  for (const t of state.themes) {
+    const [name, about] = THEME_INFO[t] || [t, ''];
+    const col = document.createElement('div');
+    col.className = "col-sm-6 col-xl-3";
+    col.innerHTML = `<input type="radio" class="btn-check" name="theme" autocomplete="off">
+      <label class="card p-2 h-100" role="button"><div class="theme-swatch mb-2"></div>
+      <div class="fw-semibold"></div><div class="small text-body-secondary"></div></label>`;
+    const input = col.querySelector('input');
+    input.id = `theme-${t}`;
+    input.value = t;
+    input.checked = t === theme;
+    const label = col.querySelector('label');
+    label.htmlFor = input.id;
+    label.querySelector('.theme-swatch').classList.add(`theme-${t}`);
+    label.querySelector('.fw-semibold').textContent = name;
+    label.querySelector('.small').textContent = about;
+    themes.append(col);
+  }
+
+  renderLayout();
+  renderScroll();
+  $('blue-header').value = state.settings.blueHeader || 'times';
+  const logo = state.settings.logo || 'network';
+  const radio = document.querySelector(`input[name=logo][value="${logo}"]`);
+  if (radio) radio.checked = true;
+  $('logo-custom').disabled = !state.settings.hasCustomLogo;
+  $('logo-preview').classList.toggle('d-none', !state.settings.hasCustomLogo);
+  $('logo-empty').classList.toggle('d-none', !!state.settings.hasCustomLogo);
+  if (state.settings.hasCustomLogo) $('logo-preview').src = `/custom/logo?v=${state.settings.logoVersion}`;
+
+  const z = state.settings.zap2it;
+  $('zap-enabled').checked = !!z.enabled;
+  $('zap-zip').value = z.zipCode || '';
+  $('zap-country').value = z.country || 'USA';
+  $('zap-lineup').value = z.lineupId || '';
+  $('zap-headend').value = z.headendId || '';
+  $('zap-device').value = z.device || '';
+  $('zap-channels').value = z.channels || '';
+  $('zap-days').value = z.guideDays || 2;
+  $('zap-hours').value = z.refreshHours || 12;
+  $('zap-user').value = z.username || '';
+  $('zap-pass').value = '';
+  $('zap-pass').placeholder = z.hasPassword ? 'saved (type to change)' : 'password';
+
+  $('xmltv-url').value = state.settings.xmltv.url || '';
+  $('xmltv-every').value = state.settings.xmltv.refreshMinutes || 60;
+  renderToken();
+
+  $('weather-lat').value = weather.lat ?? '';
+  $('weather-lon').value = weather.lon ?? '';
+  $('weather-city').value = weather.city || '';
+  $('weather-units').value = weather.units || 'F';
+
+  const list = $('channel-list');
+  list.replaceChildren(...(state.channels || []).map((c) => {
+    const o = document.createElement('option');
+    o.value = c.name;
+    o.label = `${c.number} ${c.name}`;
+    return o;
+  }));
+}
+
+// datetime-local wants "YYYY-MM-DDTHH:MM"; messages.json takes any local date and time
+const toLocalInput = (v) => {
+  if (!v) return '';
+  const s = String(v).trim();
+  if (/^\d{4}-\d\d-\d\d$/.test(s)) return `${s}T00:00`;
+  const m = /^(\d{4}-\d\d-\d\d)[T ](\d\d:\d\d)/.exec(s);
+  return m ? `${m[1]}T${m[2]}` : '';
+};
+
+function addMessage(m = {}) {
+  const node = $('message-template').content.firstElementChild.cloneNode(true);
+  const where = m.at ? m.at : m.before !== undefined ? 'before' : 'after';
+  node.querySelector('[data-k=text]').value = m.text || '';
+  node.querySelector('[data-k=where]').value = where;
+  node.querySelector('[data-k=channel]').value = m.after ?? m.before ?? '';
+  node.querySelector('[data-k=from]').value = toLocalInput(m.from);
+  node.querySelector('[data-k=until]').value = toLocalInput(m.until);
+  const sync = () => {
+    const anchored = ['after', 'before'].includes(node.querySelector('[data-k=where]').value);
+    const ch = node.querySelector('[data-k=channel]');
+    ch.disabled = !anchored;
+    ch.required = anchored;
+  };
+  node.querySelector('[data-k=where]').addEventListener('change', sync);
+  node.querySelector('[data-remove]').addEventListener('click', () => { node.remove(); emptyNote(); });
+  sync();
+  $('messages').append(node);
+  emptyNote();
+}
+
+const emptyNote = () => $('no-messages').classList.toggle('d-none', $('messages').children.length > 0);
+
+function renderMessages() {
+  $('messages').replaceChildren();
+  (state.messages || []).forEach(addMessage);
+  emptyNote();
+}
+
+function collectMessages() {
+  return [...$('messages').children].map((row) => {
+    const get = (k) => row.querySelector(`[data-k=${k}]`).value.trim();
+    const where = get('where');
+    const m = { text: get('text') };
+    if (where === 'start' || where === 'end') m.at = where;
+    else m[where] = get('channel');
+    if (get('from')) m.from = get('from');
+    if (get('until')) m.until = get('until');
+    return m;
+  });
+}
+
+async function load(all = true) {
+  state = await api('GET', '/api/state');
+  renderStatus();
+  renderFetch();
+  if (all) { renderSettings(); renderMessages(); }
+}
+
+async function save(what, body, done) {
+  try {
+    await api('POST', '/api/settings', body);
+    toast(done);
+    await load();
+  } catch (err) {
+    toast(`${what}: ${err.message}`, false);
+  }
+}
+
+$('video-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  save('Input', { video: { url: $('video-url').value.trim(), fit: $('video-fit').value, letterbox: $('video-letterbox').checked, enhanced: $('video-enhanced').checked } },
+    'Input saved; the guide is restarting with it');
+});
+$('theme-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const picked = document.querySelector('input[name=theme]:checked');
+  if (picked) {
+    save('Theme', { theme: picked.value, blueHeader: $('blue-header').value },
+      `Theme set to ${(THEME_INFO[picked.value] || [picked.value])[0]}`);
+  }
+});
+$('weather-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  save('Weather', { weather: { lat: $('weather-lat').value, lon: $('weather-lon').value, city: $('weather-city').value, units: $('weather-units').value } },
+    'Weather location saved');
+});
+$('guide-size').addEventListener('change', previewGuide);
+for (const id of ['mode-page', 'mode-continuous']) $(id).addEventListener('change', showScrollMode);
+$('scroll-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const pauses = { everyRows: Number($('pause-rows').value) || 0, seconds: Number($('pause-secs').value) || 3 };
+  for (const k of PAUSE_FLAGS) pauses[k] = $(`pause-${k}`).checked;
+  const page = $('mode-page').checked;
+  save('Scrolling', {
+    scrollMode: page ? 'page' : 'continuous', scrollSpeed: Number($('scroll-speed').value) || 22,
+    pageSeconds: Number($('page-secs').value) || 7, pauses,
+  }, `${page ? 'Paging' : 'Scrolling'} saved; the guide is restarting`);
+});
+document.addEventListener('change', (e) => { if (e.target.name === 'theme') previewGuide(); });
+for (const [id, on] of [['scenes-all', true], ['scenes-none', false]]) {
+  $(id).addEventListener('click', (e) => {
+    e.preventDefault();
+    for (const c of $('scenes').querySelectorAll('input')) c.checked = on;
+  });
+}
+$('layout-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const disable = [...$('scenes').querySelectorAll('input')].filter((c) => !c.checked).map((c) => c.value);
+  save('Layout', { guide: $('guide-size').value, disable }, 'Guide size and scenes saved; the guide is restarting');
+});
+$('logo-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const picked = document.querySelector('input[name=logo]:checked');
+  if (picked) save('Logo', { logo: picked.value }, 'Logo choice saved');
+});
+$('logo-file').addEventListener('change', async () => {
+  const file = $('logo-file').files[0];
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { toast('Logo: the file is over 2 MB', false); return; }
+  try {
+    const res = await fetch('/api/logo', {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Requested-With': 'hollywood' },
+      body: file,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    toast('Logo uploaded; the guide is restarting with it');
+    $('logo-file').value = '';
+    await load();
+  } catch (err) {
+    toast(`Logo: ${err.message}`, false);
+  }
+});
+
+async function searchPlace() {
+  const q = $('place-q').value.trim();
+  const list = $('places');
+  list.replaceChildren();
+  if (q.length < 2) return;
+  $('place-search').disabled = true;
+  try {
+    const { places } = await api('GET', `/api/places?q=${encodeURIComponent(q)}`);
+    if (!places.length) {
+      const none = document.createElement('div');
+      none.className = 'list-group-item text-body-secondary small';
+      none.textContent = 'No US places found. Try "City, ST" or a ZIP code.';
+      list.append(none);
+    }
+    for (const p of places) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'list-group-item list-group-item-action d-flex justify-content-between';
+      const name = document.createElement('span');
+      name.textContent = p.label;
+      const where = document.createElement('span');
+      where.className = 'text-body-secondary small font-monospace';
+      where.textContent = `${p.lat}, ${p.lon}`;
+      b.append(name, where);
+      b.addEventListener('click', () => {
+        $('weather-lat').value = p.lat;
+        $('weather-lon').value = p.lon;
+        $('weather-city').value = p.name;
+        list.replaceChildren();
+        toast(`${p.label} picked. Save location to use it.`);
+      });
+      list.append(b);
+    }
+  } catch (err) {
+    toast(err.message, false);
+  } finally {
+    $('place-search').disabled = false;
+  }
+}
+$('place-search').addEventListener('click', searchPlace);
+$('place-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchPlace(); } });
+
+$('xmltv-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  save('Listings', { xmltv: { url: $('xmltv-url').value.trim(), refreshMinutes: Number($('xmltv-every').value) || 60 } },
+    $('xmltv-url').value.trim() ? 'Listings address saved; fetching now' : 'Listings download turned off');
+});
+$('xmltv-now').addEventListener('click', async () => {
+  $('xmltv-now').disabled = true;
+  try {
+    const r = await api('POST', '/api/xmltv/fetch', {});
+    toast(r.changed === false ? 'Listings unchanged' : `New listings: ${r.channels} channels`);
+  } catch (err) {
+    toast(`Listings: ${err.message}`, false);
+  } finally {
+    $('xmltv-now').disabled = false;
+    load(false).catch(() => {});
+  }
+});
+$('zap-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const zap2it = {
+    enabled: $('zap-enabled').checked, zipCode: $('zap-zip').value.trim(), country: $('zap-country').value,
+    lineupId: $('zap-lineup').value.trim(), headendId: $('zap-headend').value.trim(), device: $('zap-device').value.trim(),
+    channels: $('zap-channels').value.trim(), guideDays: Number($('zap-days').value) || 2, refreshHours: Number($('zap-hours').value) || 12,
+    username: $('zap-user').value.trim(),
+  };
+  if ($('zap-pass').value) zap2it.password = $('zap-pass').value;
+  save('Zap2it', { zap2it }, zap2it.enabled ? 'Zap2it settings saved; grabbing now' : 'Zap2it settings saved (grabber off)')
+    .then(() => setTimeout(() => load(false).catch(() => {}), 1500));
+});
+$('zap-find').addEventListener('click', async () => {
+  const zip = $('zap-zip').value.split(',')[0].trim();
+  const box = $('zap-providers');
+  box.replaceChildren();
+  if (!zip) { toast('Enter a ZIP code first', false); return; }
+  $('zap-find').disabled = true;
+  try {
+    const { providers } = await api('GET', `/api/zap2it/providers?zip=${encodeURIComponent(zip)}&country=${$('zap-country').value}`);
+    if (!providers.length) toast('No providers found for that code', false);
+    for (const p of providers) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'list-group-item list-group-item-action';
+      const top = document.createElement('div');
+      top.className = 'd-flex justify-content-between';
+      const name = document.createElement('span');
+      name.textContent = `${p.name}${p.location ? ` (${p.location})` : ''}`;
+      const type = document.createElement('span');
+      type.className = 'badge text-bg-secondary';
+      type.textContent = p.type;
+      top.append(name, type);
+      const ids = document.createElement('div');
+      ids.className = 'small text-body-secondary font-monospace';
+      ids.textContent = `${p.lineupId} · ${p.headendId} · ${p.device}`;
+      b.append(top, ids);
+      b.addEventListener('click', () => {
+        $('zap-lineup').value = p.lineupId;
+        $('zap-headend').value = p.headendId;
+        $('zap-device').value = p.device;
+        box.replaceChildren();
+        toast(`${p.name} picked. Save to use it.`);
+      });
+      box.append(b);
+    }
+  } catch (err) {
+    toast(err.message, false);
+  } finally {
+    $('zap-find').disabled = false;
+  }
+});
+$('zap-now').addEventListener('click', async () => {
+  try {
+    await api('POST', '/api/zap2it/grab', {});
+    toast('Grabbing from zap2it; this takes a minute or two');
+    setTimeout(() => load(false).catch(() => {}), 1000);
+  } catch (err) { toast(err.message, false); }
+});
+
+for (const [id, off] of [['token-new', false], ['token-off', true]]) {
+  $(id).addEventListener('click', async () => {
+    try {
+      const r = await api('POST', '/api/xmltv/token', { off });
+      state.settings.uploadToken = r.uploadToken;
+      renderToken();
+      toast(off ? 'Uploads turned off' : 'New upload token made; update your grabber');
+    } catch (err) { toast(err.message, false); }
+  });
+}
+
+$('weather-off').addEventListener('click', () => {
+  $('weather-lat').value = '';
+  $('weather-lon').value = '';
+  save('Weather', { weather: { lat: '', lon: '' } }, 'Weather turned off');
+});
+$('add-message').addEventListener('click', () => {
+  addMessage();
+  $('messages').lastElementChild.querySelector('textarea').focus();
+});
+$('messages-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    const r = await api('PUT', '/api/messages', collectMessages());
+    toast(`${r.count} message${r.count === 1 ? '' : 's'} saved`);
+    await load();
+  } catch (err) {
+    toast(`Messages: ${err.message}`, false);
+  }
+});
+$('refresh').addEventListener('click', async () => {
+  try { await api('POST', '/api/refresh', {}); toast('Listings refreshing'); setTimeout(() => load(false), 2500); } catch (err) { toast(err.message, false); }
+});
+$('restart').addEventListener('click', async () => {
+  try { await api('POST', '/api/refresh', { restart: true }); toast('Guide restarting'); setTimeout(() => load(false), 4000); } catch (err) { toast(err.message, false); }
+});
+
+load().catch((err) => { $('status').textContent = `Can't reach the guide: ${err.message}`; });
+setInterval(() => load(false).catch(() => {}), 15000);
+setInterval(() => { if (state && state.status && state.status.fetch && state.status.fetch.running) load(false).catch(() => {}); }, 3000);

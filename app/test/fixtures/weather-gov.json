@@ -1,0 +1,152 @@
+{
+ "points": {
+  "properties": {
+   "forecast": "https://api.weather.gov/gridpoints/DVN/71,47/forecast",
+   "forecastHourly": "https://api.weather.gov/gridpoints/DVN/71,47/forecast/hourly",
+   "observationStations": "https://api.weather.gov/gridpoints/DVN/71,47/stations",
+   "timeZone": "America/Chicago",
+   "relativeLocation": {
+    "properties": {
+     "city": "Davenport",
+     "state": "IA"
+    }
+   }
+  }
+ },
+ "stations": {
+  "features": [
+   {
+    "properties": {
+     "stationIdentifier": "KDVN"
+    }
+   },
+   {
+    "properties": {
+     "stationIdentifier": "KMLI"
+    }
+   }
+  ]
+ },
+ "observation": {
+  "properties": {
+   "timestamp": "2026-12-13T17:52:00+00:00",
+   "textDescription": "Light Snow",
+   "icon": "https://api.weather.gov/icons/land/day/snow?size=medium",
+   "temperature": {
+    "unitCode": "wmoUnit:degC",
+    "value": -3.9
+   }
+  }
+ },
+ "forecast": {
+  "properties": {
+   "periods": [
+    {
+     "number": 1,
+     "name": "This Afternoon",
+     "startTime": "2026-12-13T12:00:00-06:00",
+     "endTime": "2026-12-13T12:00:00-06:00",
+     "isDaytime": true,
+     "temperature": 27,
+     "temperatureUnit": "F",
+     "icon": "https://api.weather.gov/icons/land/day/snow,60?size=medium",
+     "shortForecast": "Light Snow Likely"
+    },
+    {
+     "number": 2,
+     "name": "Tonight",
+     "startTime": "2026-12-13T18:00:00-06:00",
+     "endTime": "2026-12-13T18:00:00-06:00",
+     "isDaytime": false,
+     "temperature": 14,
+     "temperatureUnit": "F",
+     "icon": "https://api.weather.gov/icons/land/night/sct?size=medium",
+     "shortForecast": "Partly Cloudy"
+    },
+    {
+     "number": 3,
+     "name": "Monday",
+     "startTime": "2026-12-14T06:00:00-06:00",
+     "endTime": "2026-12-14T06:00:00-06:00",
+     "isDaytime": true,
+     "temperature": 30,
+     "temperatureUnit": "F",
+     "icon": "https://api.weather.gov/icons/land/day/few?size=medium",
+     "shortForecast": "Mostly Sunny"
+    },
+    {
+     "number": 4,
+     "name": "Monday Night",
+     "startTime": "2026-12-14T18:00:00-06:00",
+     "endTime": "2026-12-14T18:00:00-06:00",
+     "isDaytime": false,
+     "temperature": 19,
+     "temperatureUnit": "F",
+     "icon": "https://api.weather.gov/icons/land/night/bkn?size=medium",
+     "shortForecast": "Mostly Cloudy"
+    },
+    {
+     "number": 5,
+     "name": "Tuesday",
+     "startTime": "2026-12-15T06:00:00-06:00",
+     "endTime": "2026-12-15T06:00:00-06:00",
+     "isDaytime": true,
+     "temperature": 35,
+     "temperatureUnit": "F",
+     "icon": "https://api.weather.gov/icons/land/day/tsra_sct,40/rain,20?size=medium",
+     "shortForecast": "Chance Showers And Thunderstorms"
+    },
+    {
+     "number": 6,
+     "name": "Tuesday Night",
+     "startTime": "2026-12-15T18:00:00-06:00",
+     "endTime": "2026-12-15T18:00:00-06:00",
+     "isDaytime": false,
+     "temperature": 28,
+     "temperatureUnit": "F",
+     "icon": "https://api.weather.gov/icons/land/night/rain_fzra,50?size=medium",
+     "shortForecast": "Rain And Freezing Rain"
+    },
+    {
+     "number": 7,
+     "name": "Wednesday",
+     "startTime": "2026-12-16T06:00:00-06:00",
+     "endTime": "2026-12-16T06:00:00-06:00",
+     "isDaytime": true,
+     "temperature": 33,
+     "temperatureUnit": "F",
+     "icon": "https://api.weather.gov/icons/land/day/wind_ovc?size=medium",
+     "shortForecast": "Cloudy And Breezy"
+    },
+    {
+     "number": 8,
+     "name": "Wednesday Night",
+     "startTime": "2026-12-16T18:00:00-06:00",
+     "endTime": "2026-12-16T18:00:00-06:00",
+     "isDaytime": false,
+     "temperature": 22,
+     "temperatureUnit": "F",
+     "icon": "https://api.weather.gov/icons/land/night/skc?size=medium",
+     "shortForecast": "Clear"
+    }
+   ]
+  }
+ },
+ "hourly": {
+  "properties": {
+   "periods": [
+    {
+     "number": 1,
+     "name": "",
+     "startTime": "2026-12-13T12:00:00-06:00",
+     "endTime": "2026-12-13T13:00:00-06:00",
+     "isDaytime": true,
+     "temperature": 26,
+     "temperatureUnit": "F",
+     "icon": "https://api.weather.gov/icons/land/day/snow?size=medium",
+     "shortForecast": "Light Snow"
+    }
+   ]
+  }
+ }
+}

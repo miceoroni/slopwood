@@ -1,0 +1,124 @@
+'use strict';
+const fs = require('fs');
+const sax = require('sax');
+
+/** "20261212203000 -0500" -> epoch ms. No zone means UTC, as the XMLTV DTD says. */
+function parseTime(s) {
+  const m = /^\s*(\d{4})(\d\d)(\d\d)(\d\d)?(\d\d)?(\d\d)?\s*(?:([+-])(\d\d):?(\d\d)|Z|UTC|GMT)?/.exec(s || '');
+  if (!m) return NaN;
+  const [, y, mo, d, h = 0, mi = 0, se = 0, sign, oh, om] = m;
+  let t = Date.UTC(+y, mo - 1, +d, +h, +mi, +se);
+  if (sign) t -= (sign === '-' ? -1 : 1) * (+oh * 60 + +om) * 60000;
+  return t;
+}
+
+/** Work out the call letters and channel number from the usual XMLTV variants. */
+function channelLabel(ch) {
+  const names = ch.names.map((n) => n.trim()).filter(Boolean);
+  const isNum = (n) => /^\d+([.\-]\d+)?$/.test(n);
+  let number = ch.lcn || names.find(isNum) || '';
+  let words = names.filter((n) => !isNum(n));
+  // "11 KLJB" style display names
+  for (const n of words) {
+    const m = /^(\d+(?:[.\-]\d+)?)\s+(\S+)/.exec(n);
+    if (m) {
+      number = number || m[1];
+      words = [m[2], ...words];
+      break;
+    }
+  }
+  const name = words.find((n) => n.length <= 7 && !/\s/.test(n)) || words[0] || ch.id;
+  return { id: ch.id, name, number: String(number) };
+}
+
+function parseXmltv(file, from, to) {
+  return new Promise((resolve, reject) => {
+    const parser = sax.createStream(false, { trim: false, lowercase: true });
+    const channels = new Map();
+    const programmes = new Map();
+    let channel = null;
+    let prog = null;
+    let text = '';
+    let inRating = false;
+    let inCredits = false;
+    let rootSeen = false;
+
+    parser.on('opentag', ({ name, attributes: a }) => {
+      text = '';
+      if (name === 'tv') rootSeen = true;
+      else if (name === 'channel' && !prog) channel = { id: a.id, names: [], lcn: '' };
+      else if (name === 'programme') {
+        prog = {
+          channel: a.channel, start: parseTime(a.start), stop: parseTime(a.stop),
+          title: '', subTitle: '', desc: '', year: '', rating: '', categories: [], actors: [], isNew: false, cc: false, hd: false,
+        };
+      } else if (name === 'rating') inRating = true;
+      else if (name === 'new' && prog) prog.isNew = true;
+      else if (name === 'subtitles' && prog) {
+        if (/^(teletext|onscreen)?$/i.test(a.type || '')) prog.cc = true;
+      }
+      else if (name === 'credits') inCredits = true;
+    });
+    const addText = (t) => { text += t; };
+    parser.on('text', addText);
+    parser.on('cdata', addText);
+    parser.on('closetag', (name) => {
+      const v = text.trim().replace(/\s+/g, ' ');
+      text = '';
+      if (channel) {
+        if (name === 'display-name') channel.names.push(v);
+        else if (name === 'lcn') channel.lcn = v;
+        else if (name === 'channel') { channels.set(channel.id, channel); channel = null; }
+        return;
+      }
+      if (!prog) return;
+      if (name === 'title') prog.title = prog.title || v;
+      else if (name === 'sub-title') prog.subTitle = prog.subTitle || v;
+      else if (name === 'desc') prog.desc = prog.desc || v;
+      else if (name === 'date') prog.year = v.slice(0, 4);
+      else if (name === 'category') prog.categories.push(v);
+      else if (name === 'quality' && /hd|uhd|1080|720|4k/i.test(v)) prog.hd = true;
+      else if (name === 'actor' && inCredits) prog.actors.push(v);
+      else if (name === 'credits') inCredits = false;
+      else if (name === 'value' && inRating) {
+        if (!prog.rating) prog.rating = v;
+        else if (/^(D|L|S|V|FV)+$/i.test(v)) prog.rating += ` ${v}`;
+      }
+      else if (name === 'rating') inRating = false;
+      else if (name === 'programme') {
+        if (Number.isFinite(prog.start)) {
+          if (!programmes.has(prog.channel)) programmes.set(prog.channel, []);
+          programmes.get(prog.channel).push(prog);
+        }
+        prog = null;
+      }
+    });
+    parser.on('error', (err) => {
+      // Stray "&" and friends are common in real feeds; keep going.
+      console.warn('xmltv:', err.message.split('\n')[0]);
+      parser._parser.error = null;
+      parser._parser.resume();
+    });
+    parser.on('end', () => {
+      if (!rootSeen) return reject(new Error('not an XMLTV file (no <tv> element)'));
+      for (const id of programmes.keys()) {
+        if (!channels.has(id)) channels.set(id, { id, names: [id], lcn: '' });
+      }
+      const out = [...channels.values()].map((ch) => {
+        const list = (programmes.get(ch.id) || []).sort((x, y) => x.start - y.start);
+        list.forEach((p, i) => {
+          if (!Number.isFinite(p.stop)) p.stop = list[i + 1] ? list[i + 1].start : p.start + 30 * 60000;
+          delete p.channel;
+        });
+        return { ...channelLabel(ch), programmes: list.filter((p) => p.stop > from && p.start < to) };
+      });
+      // Numbered channels in numeric order; the rest keep file order, after them.
+      const key = (c) => (c.number ? parseFloat(c.number.replace('-', '.')) : Infinity);
+      out.sort((x, y) => (key(x) === key(y) ? 0 : key(x) - key(y)));
+      resolve(out);
+    });
+    fs.createReadStream(file, 'utf8').on('error', reject).pipe(parser);
+  });
+}
+
+module.exports = { parseXmltv, parseTime, channelLabel };
