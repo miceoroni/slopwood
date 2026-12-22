@@ -1,0 +1,107 @@
+{
+  "theme": "silver",
+  "guide": "",
+  "scrollMode": "continuous",
+  "scrollSpeed": 22,
+  "tulsa": {
+    "lines": 1,
+    "fields": 3
+  },
+  "pageSeconds": 7,
+  "pauses": {
+    "seconds": 3,
+    "eachRow": false,
+    "everyRows": 0,
+    "expandedRows": false,
+    "messages": false,
+    "weather": true,
+    "logo": true,
+    "promo": 2,
+    "copyright": false,
+    "headerChange": {},
+    "fullSet": {}
+  },
+  "aspect": "native",
+  "message": "You're watching TV Guide Network",
+  "footer": "",
+  "logo": "network",
+  "video": {
+    "url": "udp://127.0.0.1:6767",
+    "fit": "cover",
+    "volume": 1,
+    "ffmpegPath": "",
+    "letterbox": true,
+    "enhanced": false
+  },
+  "weather": {
+    "lat": null,
+    "lon": null,
+    "city": "",
+    "units": "F",
+    "background": "network",
+    "contact": ""
+  },
+  "disable": [],
+  "summaries": {
+    "show": [
+      "movies",
+      "hotlistBanner",
+      "sports",
+      "familyBanner",
+      "kids",
+      "sportsBanner",
+      "hotlist",
+      "plex",
+      "tvguideBanner",
+      "ppv",
+      "specials",
+      "ondemand",
+      "group",
+      "events",
+      "promo",
+      "espanol"
+    ],
+    "perPass": 1,
+    "titles": {},
+    "premium": "",
+    "tvguideChannel": "",
+    "onDemand": [],
+    "group": {
+      "title": "",
+      "show": ""
+    },
+    "events": null,
+    "promos": [],
+    "espanol": {
+      "channels": []
+    }
+  },
+  "rows": {
+    "height": null,
+    "channels": {}
+  },
+  "remote": {
+    "enabled": true,
+    "port": 8080,
+    "host": "0.0.0.0",
+    "password": "",
+    "uploadToken": ""
+  },
+  "xmltv": {
+    "url": "",
+    "refreshMinutes": 60
+  },
+  "zap2it": {
+    "enabled": false,
+    "zipCode": "",
+    "country": "USA",
+    "lineupId": "DFLT",
+    "headendId": "lineupId",
+    "device": "-",
+    "guideDays": 2,
+    "refreshHours": 12,
+    "channels": "",
+    "username": "",
+    "password": ""
+  }
+}

@@ -1,0 +1,445 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const L = require('../lib/layout');
+const X = require('../lib/xmltv');
+
+const at = (h, m) => new Date(2026, 11, 12, h, m).getTime();
+const p = (start, stop, extra = {}) => ({ start, stop, title: 'T', categories: [], actors: [], ...extra });
+
+test('times honour the zone offset', () => {
+  assert.equal(X.parseTime('20261212203000 -0500'), Date.UTC(2026, 11, 13, 1, 30));
+  assert.equal(X.parseTime('202612122030'), Date.UTC(2026, 11, 12, 20, 30));
+});
+
+test('grid rolls over at :18 and :48', () => {
+  assert.equal(L.windowStart(at(0, 47)), at(0, 30));
+  assert.equal(L.windowStart(at(0, 49)), at(1, 0));
+});
+
+test('cells span, snap, flag arrows and fill gaps', () => {
+  const c = L.cells([p(at(19, 0), at(20, 50)), p(at(20, 50), at(21, 0))], at(20, 30));
+  assert.deepEqual(c.map((x) => [x.span, x.before, !!x.programme]), [[1, true, true], [2, false, false]]);
+  const long = L.cells([p(at(20, 0), at(23, 0))], at(20, 30));
+  assert.deepEqual([long[0].span, long[0].before, long[0].after], [3, true, true]);
+});
+
+test('rating artwork lookup, with content letters', () => {
+  assert.deepEqual(L.ratingAssets('TV-14 LV'), ['rating_white_tv-14.png', 'rating_white_lv.png']);
+  assert.deepEqual(L.ratingAssets('TVPG'), ['rating_white_tv-pg.png']);
+  assert.deepEqual(L.ratingAssets('PG-13'), ['rating_white_pg-13.png']);
+  assert.deepEqual(L.ratingAssets('G'), ['rating_white_g.png']);
+  assert.deepEqual(L.ratingAssets('banana'), []);
+});
+
+test('every genre has the artwork its cells ask for', () => {
+  const dir = path.join(__dirname, '..', 'assets', 'images');
+  for (const g of ['', 'movies_', 'sports_', 'family_', 'ppv_']) {
+    for (const n of [1, 2, 3]) assert.ok(fs.existsSync(path.join(dir, `ng_${g}grid_program_${n}x2.png`)));
+    if (g) for (const n of [2, 3, 4, 5, 6]) assert.ok(fs.existsSync(path.join(dir, `ng_${g}expanded_program_3x${n}.png`)));
+  }
+});
+
+test('parses channels, sorts by number, survives a stray ampersand', async () => {
+  const file = path.join(os.tmpdir(), `guide-${process.pid}.xml`);
+  fs.writeFileSync(file, `<?xml version="1.0"?><tv>
+    <channel id="b"><display-name>20 QVC</display-name></channel>
+    <channel id="a"><display-name>A&E</display-name><lcn>5</lcn></channel>
+    <programme channel="a" start="20261212200000 +0000"><title><![CDATA[Live & Loud]]></title></programme>
+  </tv>`);
+  const warn = console.warn;
+  console.warn = () => {};
+  const out = await X.parseXmltv(file, 0, Infinity);
+  console.warn = warn;
+  fs.unlinkSync(file);
+  assert.deepEqual(out.map((c) => [c.number, c.id]), [['5', 'a'], ['20', 'b']]);
+  assert.equal(out[1].name, 'QVC');
+  assert.equal(out[0].programmes[0].title, 'Live & Loud');
+});
+
+const V = require('../lib/video');
+
+test('video address forms', () => {
+  assert.match(V.inputUrl('udp://@:1234'), /^udp:\/\/0\.0\.0\.0:1234\?timeout=/);
+  assert.match(V.inputUrl('udp://@239.1.1.1:5000?timeout=1'), /^udp:\/\/239\.1\.1\.1:5000\?timeout=1&fifo_size/);
+  assert.throws(() => V.inputUrl('file:///etc/passwd'));
+  assert.equal(V.inputUrl('http://10.0.0.5:8080/live.ts'), 'http://10.0.0.5:8080/live.ts');
+  const ts = V.inputArgs('http://10.0.0.5:8080/live.ts');
+  assert.ok(ts.includes('-reconnect') && ts.includes('-re') && !ts.includes('hls'));
+  const hls = V.inputArgs('https://cdn.example.com/ch1/index.m3u8?token=abc');
+  assert.deepEqual(hls.slice(-4), ['-f', 'hls', '-i', 'https://cdn.example.com/ch1/index.m3u8?token=abc']);
+  assert.deepEqual(V.inputArgs('udp://@:6767').slice(0, 1), ['-i']);
+});
+
+test('MP4 boxes are regrouped into whole segments across chunk borders', () => {
+  const box = (type, body = '') => {
+    const b = Buffer.alloc(8 + body.length);
+    b.writeUInt32BE(b.length, 0);
+    b.write(type + body, 4, 'latin1');
+    return b;
+  };
+  const all = Buffer.concat([box('ftyp'), box('moov', 'mp4a'), box('moof'), box('mdat', 'xyz')]);
+  const out = [];
+  const push = V.segmenter((m) => out.push(m));
+  for (let i = 0; i < all.length; i += 5) push(all.subarray(i, i + 5));
+  assert.deepEqual(out.map((m) => m.type), ['init', 'segment']);
+  assert.equal(out[0].hasAudio, true);
+  assert.equal(out[1].data.length, 19);
+});
+
+const W = require('../lib/weather');
+const FIX = require('./fixtures/weather-gov.json');
+
+test('weather.gov icon codes map to the guide icons', () => {
+  assert.equal(W.iconFromUrl('https://api.weather.gov/icons/land/night/sct?size=medium'), 'nptlycld');
+  assert.equal(W.iconFromUrl('https://api.weather.gov/icons/land/day/tsra_sct,40/rain,20?size=medium'), 'thndrstr');
+  assert.equal(W.iconFromUrl('https://api.weather.gov/icons/land/day/wind_ovc?size=medium'), 'overcast');
+  assert.equal(W.iconFromUrl(null), null);
+  assert.equal(W.iconFromText('Slight Chance Snow Showers', true), 'snow');
+  assert.equal(W.iconFromText('Mostly Clear', false), 'nmclear');
+});
+
+test('weather summary: Today from the observation, then the next three days', () => {
+  const now = Date.parse('2026-12-13T18:30:00Z'); // 12:30 in Davenport
+  const s = W.summarize({ city: 'Davenport, IA', timeZone: 'America/Chicago', observation: FIX.observation.properties,
+    periods: FIX.forecast.properties.periods, hourly: FIX.hourly.properties.periods, now });
+  assert.deepEqual(s.current, { temp: 25, icon: 'snow' });
+  assert.deepEqual(s.days, [
+    { name: 'Mon', icon: 'mclear', high: 30, low: 19 },
+    { name: 'Tue', icon: 'thndrstr', high: 35, low: 28 },
+    { name: 'Wed', icon: 'overcast', high: 33, low: 22 },
+  ]);
+  // a stale observation falls back to the hourly forecast; Celsius converts
+  const later = W.summarize({ timeZone: 'America/Chicago', observation: FIX.observation.properties,
+    periods: FIX.forecast.properties.periods, hourly: FIX.hourly.properties.periods, now: now + 4 * 3600000, units: 'C' });
+  assert.equal(later.city, 'Local Weather');
+  assert.equal(later.current.temp, -3);
+});
+
+test('weather polling reports a summary, using only the injected fetch', async () => {
+  const urls = [];
+  const fake = async (url) => {
+    urls.push(url);
+    const body = url.includes('/points/') ? FIX.points : url.endsWith('/stations') ? FIX.stations
+      : url.includes('/observations/latest') ? { properties: { ...FIX.observation.properties, timestamp: new Date().toISOString() } }
+        : url.endsWith('/hourly') ? FIX.hourly : FIX.forecast;
+    return { ok: true, json: async () => body };
+  };
+  const got = await new Promise((resolve) => {
+    const stop = W.startWeather({ lat: 41.5236, lon: -90.5776 }, (s) => { stop(); resolve(s); }, fake);
+  });
+  assert.equal(got.city, 'Davenport, IA');
+  assert.equal(got.current.icon, 'snow');
+  assert.ok(urls[0].endsWith('/points/41.5236,-90.5776'));
+});
+
+const M = require('../lib/messages');
+
+test('message blocks: validation', () => {
+  const { messages, problems } = M.parseMessages([
+    { text: 'Holiday hours', after: 'HBO' },
+    { text: 'Movies tonight', before: '11', from: '2026-12-20T18:00', until: '2026-12-21' },
+    { text: 'Welcome', at: 'start' },
+    { text: '', after: 'HBO' },
+    { text: 'Two places', after: 'HBO', before: 'TBS' },
+    { text: 'Bad date', after: 'HBO', from: 'soon' },
+  ]);
+  assert.equal(messages.length, 3);
+  assert.equal(problems.length, 3);
+  assert.deepEqual(M.parseMessages({}).messages, []);
+});
+
+test('message blocks are slotted into the lineup by channel and time', () => {
+  const channels = [{ id: 'a', name: 'KLJB', number: '11' }, { id: 'b', name: 'HBO', number: '17' }];
+  const { messages } = M.parseMessages([
+    { text: 'end', at: 'end' },
+    { text: 'after hbo', after: 'hbo' },
+    { text: 'before 11', before: '11' },
+    { text: 'later', after: '11', from: '2026-12-20T00:00:00Z' },
+    { text: 'start', at: 'start' },
+  ]);
+  const now = Date.parse('2026-12-13T12:00:00Z');
+  const show = (l) => l.map((i) => (i.type === 'channel' ? i.channel.name : i.text));
+  assert.deepEqual(show(L.lineup(channels, messages, now)), ['start', 'before 11', 'KLJB', 'HBO', 'after hbo', 'end']);
+  assert.deepEqual(show(L.lineup(channels, messages, Date.parse('2026-12-21T00:00:00Z'))),
+    ['start', 'before 11', 'KLJB', 'later', 'HBO', 'after hbo', 'end']);
+});
+
+test('summaries: entries in the window, soonest first, at most five', () => {
+  const t0 = at(20, 0);
+  const mk = (title, start, cats, extra = {}) => p(start, start + 3600000, { title, categories: cats, ...extra });
+  const channels = [
+    { id: 'a', name: 'HBO', number: '17', programmes: [mk('Movie A', at(20, 30), ['Movie']), mk('Late', at(23, 30), ['Movie'])] },
+    { id: 'b', name: 'TBS', number: '13', programmes: [mk('Movie B', at(20, 30), ['Movie'], { year: '2016', actors: ['X Y'] }), mk('Earlier', at(19, 30), ['Movie'])] },
+    { id: 'c', name: 'ESPN', number: '26', programmes: [mk('Game', at(23, 0), ['Sports'], { subTitle: 'A at B' })] },
+    { id: 'd', name: 'DISNEY', number: '28', programmes: [mk('Cartoon', at(20, 0), ['Children'], { rating: 'TV-Y' })] },
+  ];
+  const movies = L.summaryEntries('movies', channels, t0);
+  assert.deepEqual(movies.map((e) => e.programme.title), ['Movie B', 'Movie A']); // same time: lower channel first
+  assert.deepEqual(L.summaryEntries('sports', channels, t0).map((e) => e.programme.title), ['Game']);
+  assert.equal(L.kidsAge(channels[3].programmes[0]), 'pre');
+  const text = L.summaryText('movies', movies[0]);
+  assert.equal(text[0], '"Movie B"');
+  assert.deepEqual(text[text.length - 1], { color: '#FFB7FF', text: '8:30p TBS Ch.13' });
+});
+
+test('more scenes: premium movies, specials, banners and show airings', () => {
+  const t0 = at(20, 0);
+  const mk = (title, start, cats, extra = {}) => p(start, start + 3600000, { title, categories: cats, ...extra });
+  const channels = [
+    { id: 'h', name: 'HBO', number: '17', programmes: [mk('Big Movie', at(20, 30), ['Movie'])] },
+    { id: 't', name: 'TBS', number: '13', programmes: [mk('Cable Movie', at(20, 30), ['Movie']), mk('Gala', at(21, 0), ['Special']), mk('Look-A-Like', at(22, 0), ['Reality'], { isNew: true })] },
+    { id: 'e', name: 'ESPN', number: '26', programmes: [mk('NBA Basketball', at(20, 0), ['Sports'], { subTitle: 'Bulls at Knicks' })] },
+  ];
+  assert.deepEqual(L.summaryEntries('plex', channels, t0).map((e) => e.programme.title), ['Big Movie']);
+  assert.deepEqual(L.summaryEntries('specials', channels, t0).map((e) => e.programme.title), ['Gala']);
+  assert.deepEqual(L.summaryEntries('hotlist', channels, t0).map((e) => e.programme.title), ['Look-A-Like']);
+  assert.equal(L.sportsArt(channels[2].programmes[0]), 'basketball');
+  assert.deepEqual(L.showAirings(channels, 'look-a-like', t0).map((e) => e.channel.name), ['TBS']);
+  assert.equal(L.onChannel(channels, '13', at(21, 15)).programme.title, 'Cable Movie'); // still on
+  assert.equal(L.onChannel(channels, 'tbs', at(21, 45)).programme.title, 'Gala');
+  const b = L.bannerText('sports', { channel: channels[2], programme: channels[2].programmes[0] });
+  assert.deepEqual(b.slice(0, 2), [{ big: true, color: '#3F9520', text: '8:00p ESPN' }, { big: true, text: 'NBA Basketball' }]);
+});
+
+test('weather stays off without a location', () => {
+  let called = false;
+  const stop = W.startWeather({ lat: null, lon: '' }, () => {}, async () => { called = true; return { ok: true, json: async () => ({}) }; });
+  stop();
+  assert.equal(called, false);
+});
+
+test('yellow theme: every piece of art it asks for is in assets', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'themes.js'), 'utf8');
+  const THEMES = new Function('Layout', `${src}; return THEMES;`)(L);
+  const Y = THEMES.yellow.images;
+  const want = [Y.timebar, Y.banner, Y.weather, Y.tab('red'), Y.clock, Y.channel, Y.dateline, Y.footer, Y.background,
+    Y.titleBar.file, Y.logo.file, Y.logoPanel, 'wthrcell3_sx6.png'];
+  for (const k of ['', 'movies', 'sports', 'ppv', 'family']) {
+    want.push(Y.left(k), Y.right(k));
+    for (let span = 1; span <= 3; span++) want.push(Y.cell(k, span, 2, false));
+  }
+  for (const k of ['movies', 'ppv']) for (let l = 2; l <= 7; l++) want.push(Y.cell(k, 3, l, true));
+  for (const k of ['movies', 'sports', 'plex', 'ppv', 'hotlist']) for (let l = 1; l <= 7; l++) want.push(Y.summary(k, null, l));
+  for (let l = 1; l <= 3; l++) want.push(Y.message(l));
+  for (const icon of ['cloudy', 'fog', 'hail', 'mclear', 'mist', 'ncloudy', 'night', 'nmclear', 'nptlycld', 'overcast',
+    'ptlycld', 'rain', 'showers', 'sleet', 'snow', 'sunny', 'sunnyanim', 'thndrstr']) want.push(Y.weatherIcon(icon, false), Y.weatherIcon(icon, true));
+  for (const r of ['g', 'pg', 'pg-13', 'r', 'nc-17', 'nr', 'tv-y', 'tv-y7', 'tv-g', 'tv-pg', 'tv-14', 'tv-ma', 'lv', 'dlsv']) {
+    want.push(Y.badge(`rating_white_${r}.png`, ''), Y.badge(`rating_white_${r}.png`, 'movies'));
+  }
+  want.push(Y.badge('cc_white_y.png', ''), Y.badge('cc_white_y.png', 'sports'));
+  assert.equal(Y.badge('air_type_new.png', ''), null);
+  const missing = [...new Set(want)].filter((f) => !fs.existsSync(path.join(__dirname, '..', 'assets', 'images', f)));
+  assert.deepEqual(missing, []);
+});
+
+test('remote control: settings and messages are checked before they are saved', () => {
+  const R = require('../lib/remote');
+  assert.deepEqual(R.validateSettings({ theme: 'yellow' }).patch, { theme: 'yellow' });
+  assert.match(R.validateSettings({ theme: 'pink' }).error, /theme/);
+  assert.match(R.validateSettings({ video: { url: 'file:///etc/passwd' } }).error, /udp/);
+  assert.deepEqual(R.validateSettings({ video: { url: ' https://x.example/a.m3u8 ', letterbox: 0 } }).patch.video,
+    { url: 'https://x.example/a.m3u8', letterbox: false });
+  assert.deepEqual(R.validateSettings({ weather: { lat: '40.71281', lon: '', city: 'NYC' } }).patch.weather,
+    { lat: 40.7128, lon: null, city: 'NYC' });
+  assert.match(R.validateSettings({ weather: { lat: 100 } }).error, /lat/);
+  assert.match(R.validateSettings({ aspect: 'tv' }).error, /nothing/);
+  const merged = R.mergeSettings({ theme: 'silver', video: { url: 'udp://a', volume: 0.5 }, pauses: { seconds: 3 } },
+    { video: { url: 'udp://b' } });
+  assert.deepEqual(merged, { theme: 'silver', video: { url: 'udp://b', volume: 0.5 }, pauses: { seconds: 3 } });
+  assert.deepEqual(R.cleanMessages([{ text: ' Hi ', after: 'HBO', from: '' }]).list, [{ text: 'Hi', after: 'HBO' }]);
+  assert.match(R.cleanMessages([{ text: 'x', at: 'middle' }]).error, /start/);
+  assert.match(R.cleanMessages({}).error, /list/);
+});
+
+test('place search and logo choice', async () => {
+  const G = require('../lib/geocode');
+  const sample = { results: [
+    { name: 'Tulsa', latitude: 36.15398, longitude: -95.99277, admin1: 'Oklahoma', admin2: 'Tulsa', country_code: 'US' },
+    { name: 'Broken', latitude: 'x', longitude: 1 },
+  ] };
+  assert.deepEqual(G.placesFrom(sample), [{ name: 'Tulsa', state: 'Oklahoma', county: 'Tulsa', lat: 36.154, lon: -95.9928, label: 'Tulsa, Oklahoma' }]);
+  assert.deepEqual(G.placesFrom({}), []);
+  let asked = '';
+  const places = await G.searchPlaces('Tulsa, OK', async (url) => { asked = url; return { ok: true, json: async () => sample }; });
+  assert.match(asked, /name=Tulsa%2C%20OK&.*countryCode=US/);
+  assert.equal(places.length, 1);
+  assert.deepEqual(await G.searchPlaces(' '), []);
+  const R = require('../lib/remote');
+  assert.deepEqual(R.validateSettings({ logo: 'none' }).patch, { logo: 'none' });
+  assert.match(R.validateSettings({ logo: 'mine.png' }).error, /logo/);
+});
+
+test('listings uploads and downloads are checked before they replace xmltv.xml', async () => {
+  const { installXmltv, startXmltvPull } = require('../lib/listings');
+  const zlib = require('zlib');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xmltv-'));
+  const xml = (title) => Buffer.from(`<?xml version="1.0"?><tv><channel id="a"><display-name>ABC</display-name><lcn>7</lcn></channel>
+    <programme channel="a" start="20261215100000 +0000" stop="20261215110000 +0000"><title>${title}</title></programme></tv>`);
+  assert.deepEqual(await installXmltv(dir, xml('One')), { changed: true, channels: 1, programmes: 1 });
+  assert.equal((await installXmltv(dir, zlib.gzipSync(xml('One')))).changed, false);
+  await assert.rejects(installXmltv(dir, Buffer.from('<html>nope</html>')), /XMLTV/);
+  await assert.rejects(installXmltv(dir, Buffer.from('<tv></tv>')), /no channels/);
+  assert.match(fs.readFileSync(path.join(dir, 'xmltv.xml'), 'utf8'), /One/);
+  let status;
+  const pull = startXmltvPull({ url: 'http://grabber.local/guide.xml.gz' }, dir, (s) => { status = s; }, async () => ({
+    ok: true, status: 200, headers: new Map([['etag', '"x"']]), arrayBuffer: async () => zlib.gzipSync(xml('Two')),
+  }));
+  await pull.now();
+  pull.stop();
+  assert.equal(status.ok, true);
+  assert.match(fs.readFileSync(path.join(dir, 'xmltv.xml'), 'utf8'), /Two/);
+  const R = require('../lib/remote');
+  assert.match(R.validateSettings({ xmltv: { url: 'ftp://x' } }).error, /http/);
+  assert.deepEqual(R.validateSettings({ xmltv: { url: '', refreshMinutes: '30' } }).patch.xmltv, { url: '', refreshMinutes: 30 });
+});
+
+test('built-in zap2it grabber: grid JSON to XMLTV the guide can read', async () => {
+  const Z = require('../lib/zap2it');
+  const { installXmltv } = require('../lib/listings');
+  const grid = (start) => ({ channels: [
+    { channelId: '19629', callSign: 'WABC', channelNo: '7', affiliateName: 'ABC', thumbnail: '//zap2it.tmsimg.com/h3/NowShowing/19629/s28708_ll_h15_ab.png?w=55',
+      events: [
+        { startTime: start, endTime: '2026-12-15T17:00Z', duration: '60', thumbnail: 'p123', rating: 'TV-PG', filter: ['filter-news'], flag: ['New'], tags: ['CC', 'HD'],
+          seriesId: 'SH001', program: { id: 'EP0010002', title: 'World News & Tonight', episodeTitle: null, shortDesc: 'Headlines <live>.', season: 5, episode: 12 } },
+      ] },
+    { channelId: '10142', callSign: 'HBO', channelNo: '501', affiliateName: 'HOME BOX OFFICE', thumbnail: '',
+      events: [
+        { startTime: '2026-12-15T16:00Z', endTime: '2026-12-15T18:00Z', duration: '120', filter: ['filter-movie'], flag: [], tags: [], rating: 'R',
+          seriesId: 'MV002', program: { id: 'MV0020000', title: 'Crossing', episodeTitle: null, shortDesc: null, releaseYear: '2000' } },
+      ] },
+  ] });
+  const urls = [];
+  const fetchImpl = async (url) => { urls.push(url); return { ok: true, json: async () => grid('2026-12-15T16:00Z') }; };
+  const out = await Z.grabZap2it({ zipCode: '10001', guideDays: 1 }, { fetchImpl, delayMs: 0, now: Date.parse('2026-12-15T15:10:00Z') });
+  assert.equal(out.channels, 2);
+  assert.equal(out.programmes, 2); // the same events in every answer are kept once
+  assert.equal(urls.length, 11);   // 6 hours back to 24 ahead, three hours a request
+  const u = new URL(urls[0]);
+  assert.equal(u.searchParams.get('lineupId'), 'DFLT');
+  assert.equal(u.searchParams.get('postalCode'), '10001');
+  assert.equal(u.searchParams.get('time'), String(Date.parse('2026-12-15T09:00:00Z') / 1000));
+  assert.match(out.xml, /World News &amp; Tonight/);
+  assert.match(out.xml, /<episode-num system="xmltv_ns">4\.11\.<\/episode-num>/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zap-'));
+  await installXmltv(dir, Buffer.from(out.xml));
+  const chans = await X.parseXmltv(path.join(dir, 'xmltv.xml'), -Infinity, Infinity);
+  const abc = chans.find((c) => c.name === 'WABC');
+  assert.equal(abc.number, '7');
+  const news = abc.programmes[0];
+  assert.equal(news.isNew, true);
+  assert.equal(news.cc, true);
+  assert.equal(news.hd, true);
+  const hbo = chans.find((c) => c.name === 'HBO');
+  assert.equal(L.genre(hbo.programmes[0]), 'movies');
+  assert.equal(hbo.programmes[0].year, '2000');
+  assert.equal(Z.buildXmltv([grid('2026-12-15T16:00Z')], { channels: 'hbo' }).channels, 1);
+  await assert.rejects(Z.grabZap2it({ zipCode: '', guideDays: 1 }, { fetchImpl, delayMs: 0 }), /ZIP/);
+  await assert.rejects(Z.grabZap2it({ zipCode: '1', lineupId: '' }, { fetchImpl, delayMs: 0 }), /account/);
+  const R = require('../lib/remote');
+  const zp = R.validateSettings({ zap2it: { enabled: true, zipCode: '10001', password: '' } }).patch.zap2it;
+  assert.deepEqual(zp, { enabled: true, zipCode: '10001' }); // a blank password keeps the saved one
+  assert.match(R.validateSettings({ zap2it: { lineupId: 'a b<' } }).error, /lineupId/);
+});
+
+test('remote control: guide size and scene switches', () => {
+  const R = require('../lib/remote');
+  assert.deepEqual(R.validateSettings({ guide: 'GRID Scrolling90' }).patch, { guide: 'GRIDSCROLLING90' });
+  assert.deepEqual(R.validateSettings({ guide: '' }).patch, { guide: '' });
+  assert.match(R.validateSettings({ guide: 'GRID999' }).error, /GRID999/);
+  assert.deepEqual(R.validateSettings({ disable: ['weather', 'ppv', 'ppv'] }).patch, { disable: ['weather', 'ppv'] });
+  assert.match(R.validateSettings({ disable: ['everything'] }).error, /scene/);
+  assert.deepEqual(R.mergeSettings({ guide: { top: 300 } }, { guide: 'GRID206' }), { guide: 'GRID206' });
+  // the page's guide sizes match the renderer's
+  const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'guide.js'), 'utf8');
+  const renderer = Object.fromEntries([...src.matchAll(/^\s+(GRID\w*): \[(\d+), (\d+)\]/gm)].map((m) => [m[1], [+m[2], +m[3]]]));
+  const remote = fs.readFileSync(path.join(__dirname, '..', 'lib', 'remote.js'), 'utf8');
+  const page = Object.fromEntries([...remote.matchAll(/(GRID\w*): \[(\d+), (\d+)\]/g)].map((m) => [m[1], [+m[2], +m[3]]]));
+  assert.deepEqual(page, renderer);
+});
+
+test('remote control: scrolling or paging, and pausing every few rows', () => {
+  const R = require('../lib/remote');
+  assert.deepEqual(R.validateSettings({ scrollMode: 'page', pageSeconds: '8' }).patch, { scrollMode: 'page', pageSeconds: 8 });
+  assert.match(R.validateSettings({ scrollMode: 'sideways' }).error, /scrollMode/);
+  assert.match(R.validateSettings({ scrollSpeed: 500 }).error, /scrollSpeed/);
+  assert.deepEqual(R.validateSettings({ pauses: { everyRows: '4', seconds: 2.5, weather: 0 } }).patch.pauses, { everyRows: 4, seconds: 2.5, weather: false });
+  assert.match(R.validateSettings({ pauses: { everyRows: -1 } }).error, /everyRows/);
+  assert.deepEqual(R.mergeSettings({ pauses: { promo: 2, headerChange: { movies: true } } }, { pauses: { everyRows: 3 } }).pauses,
+    { promo: 2, headerChange: { movies: true }, everyRows: 3 });
+});
+
+test('Tulsa scrolling: whole lines every so many fields', () => {
+  const F = require('../lib/fieldclock');
+  const moves = (step, hz, frames) => {
+    const clock = F.create(step);
+    return Array.from({ length: frames }, () => clock.advance(1 / hz));
+  };
+  assert.deepEqual(moves({ lines: 1, fields: 3 }, 60, 9), [0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  assert.deepEqual(moves({ lines: 2, fields: 2 }, 60, 4), [0, 2, 0, 2]);
+  // no beat against the field rate: a minute of 60 Hz frames never stretches or shortens a step
+  assert.ok(moves({ lines: 1, fields: 3 }, 60, 3600).every((n, i) => n === (i % 3 === 2 ? 1 : 0)));
+  // other refresh rates keep the speed and still move whole lines
+  for (const hz of [50, 75, 120, 144, 165, 240]) {
+    const all = moves({ lines: 1, fields: 3 }, hz, hz * 60);
+    assert.ok(all.every(Number.isInteger));
+    assert.ok(Math.abs(all.reduce((a, b) => a + b, 0) / 60 - 19.98) < 0.2, `${hz} Hz`);
+  }
+  // a dropped frame catches up; a pause starts a full step again
+  const clock = F.create();
+  assert.equal(clock.advance(4 / 60), 1);
+  clock.reset();
+  assert.deepEqual([1, 2, 3].map(() => clock.advance(1 / 60)), [0, 0, 1]);
+  assert.deepEqual(moves({ lines: 0, fields: 'x' }, 60, 3), [0, 0, 1]); // bad values fall back
+});
+
+test('remote control: Tulsa scrolling', () => {
+  const R = require('../lib/remote');
+  assert.deepEqual(R.validateSettings({ scrollMode: 'tulsa', tulsa: { lines: '1', fields: 4 } }).patch,
+    { scrollMode: 'tulsa', tulsa: { lines: 1, fields: 4 } });
+  assert.match(R.validateSettings({ tulsa: { fields: 0 } }).error, /tulsa\.fields/);
+  assert.match(R.validateSettings({ tulsa: { lines: 1.5 } }).error, /tulsa\.lines/);
+  assert.deepEqual(R.mergeSettings({ tulsa: { lines: 1, fields: 3 } }, { tulsa: { fields: 2 } }).tulsa, { lines: 1, fields: 2 });
+});
+
+test('yellow (Gold) cell text: start time first, movie details, no NEW or HD', () => {
+  const at = (h, m) => Date.UTC(2026, 11, 21, h, m) + new Date(Date.UTC(2026, 11, 21)).getTimezoneOffset() * 60000;
+  const movie = { title: 'Crossing', start: at(20, 15), stop: at(22, 15), rating: 'R', year: '2000', actors: ['A B', 'C D', 'E F'],
+    desc: 'Three couriers.', cc: true, hd: true, isNew: true, categories: ['Movie'] };
+  const parts = L.goldCellText({ programme: movie, span: L.SLOTS });
+  assert.equal(parts[0], '(8:15)');
+  assert.equal(parts[1], '"Crossing"');
+  assert.ok(parts.some((x) => x.badge === 'rating_white_r.png'));
+  assert.ok(parts.includes('(2000)') && parts.includes('A B, C D.') && parts.includes('Three couriers.') && parts.includes('(2:00)'));
+  assert.ok(!parts.some((x) => x.badge && /new|hdtv/.test(x.badge)));
+  const show = { title: 'News', start: at(20, 0), stop: at(20, 30), desc: 'Headlines', categories: ['News'] };
+  assert.deepEqual(L.goldCellText({ programme: show, span: 1 }), ['News']);
+});
+
+test('blue theme: art exists and the cell templates follow the hg packages', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'themes.js'), 'utf8');
+  const THEMES = new Function('Layout', `${src}; return THEMES;`)(L);
+  const B = THEMES.blue.images;
+  const want = [B.timebar, 'hgnd_tab_header_timebox_full_dtv.png', B.banner, B.weather, B.clock, B.channel, B.background,
+    B.dateline, B.footer, B.left, B.right, B.titleBar.file, 'hg_weather_grid.png', ...['purple', 'green', 'red', 'grey'].map(B.tab)];
+  for (const k of ['', 'movies', 'sports', 'ppv', 'family']) for (let s = 1; s <= 3; s++) want.push(B.cell(k, s, 2, false));
+  for (const k of ['movies', 'sports', 'ppv', 'family']) for (let l = 2; l <= 6; l++) want.push(B.cell(k, 3, l, true));
+  for (const k of THEMES.blue.summaries) for (let l = 1; l <= 6; l++) want.push(B.summary(k, null, l));
+  for (let l = 1; l <= 5; l++) want.push(B.message(l));
+  for (const i of ['cloudy', 'fog', 'hail', 'mclear', 'mist', 'ncloudy', 'night', 'nmclear', 'nptlycld', 'overcast', 'ptlycld', 'rain',
+    'showers', 'sleet', 'snow', 'sunny', 'thndrstr']) want.push(`${i}_sponsor.png`);
+  const missing = [...new Set(want)].filter((f) => !fs.existsSync(path.join(__dirname, '..', 'assets', 'images', f)));
+  assert.deepEqual(missing, []);
+  const at = (h, m) => new Date(2026, 11, 21, h, m).getTime();
+  const p = { title: 'Crossing', start: at(20, 15), stop: at(22, 15), rating: 'R', year: '2000', actors: ['A B', 'C D'], desc: 'Couriers.',
+    hd: true, cc: true, isNew: true, categories: ['Movie'] };
+  const parts = L.blueCellText({ programme: p, span: 1 });
+  assert.equal(parts[0], '"Crossing"');
+  assert.ok(parts.includes('(8:15\u00a0pm)') && parts.includes('(2000)') && parts.includes('A B, C D.') && parts.includes('(2:00)'));
+  assert.ok(!parts.includes('Couriers.'));                                  // the synopsis only when expanded
+  assert.ok(L.blueCellText({ programme: p, span: L.SLOTS }).includes('Couriers.'));
+  assert.ok(!parts.some((x) => x.badge === 'air_type_new.png'));
+});

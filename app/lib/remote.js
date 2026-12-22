@@ -1,0 +1,491 @@
+'use strict';
+// Remote control: a small web page (Bootstrap) and JSON API for changing the video input, theme,
+// weather location and message blocks, and for refreshing the guide, from any browser on the
+// network. Settings are written back to config.json and messages.json, so they survive a restart.
+//
+//   GET  /                 the page
+//   GET  /api/state        current settings, messages, channels and status
+//   POST /api/settings     { theme?, video?: { url, fit, letterbox, enhanced }, weather?: { lat, lon, city, units } }
+//   PUT  /api/messages     the whole messages.json list
+//   POST /api/refresh      { restart?: true }: reload the listings, or restart the whole guide
+//   GET  /api/places?q=    place search for the weather location (US)
+//   POST /api/logo         an image (PNG, JPEG, GIF or WebP) as the body: the station-break logo
+//   GET  /custom/logo      the uploaded logo
+//   PUT  /api/xmltv        a whole XMLTV file (plain or gzip) as the body, from a grabber, with
+//                          "Authorization: Bearer <remote.uploadToken>"
+//   POST /api/xmltv/fetch  download the listings address (xmltv.url) now
+//   POST /api/xmltv/token  make a new upload token
+//   GET  /api/zap2it/providers?zip=   cable/satellite/antenna lineups for a ZIP code
+//   POST /api/zap2it/grab  run the built-in zap2it grabber now
+//
+// Changes need a JSON body and the X-Requested-With header, so another web page can't make a
+// visitor's browser send them. Set remote.password to require a password (HTTP Basic).
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { parseMessages } = require('./messages');
+const { searchPlaces } = require('./geocode');
+const { installXmltv } = require('./listings');
+const { findProviders } = require('./zap2it');
+const FieldClock = require('./fieldclock');
+
+const MAX_XMLTV = 100 * 1024 * 1024; // as sent (gzip makes this go much further)
+
+const THEMES = ['silver', 'black', 'yellow', 'blue'];
+const SCROLL_MODES = ['continuous', 'tulsa', 'page'];
+const FITS = ['cover', 'contain', 'stretch', 'original'];
+const LOGOS = ['network', 'pop', 'custom', 'none'];
+// Guide sizes ("grid acts" in the original database), [top, bottom] lines; see renderer/guide.js
+const GUIDES = {
+  GRID240: [240, 460], GRID206: [206, 484], GRID268: [268, 460], GRID: [322, 484], GRID366: [366, 484],
+  GRIDSCROLLING164: [322, 448], GRIDSCROLLING118: [366, 456], GRIDSCROLLING90: [394, 460],
+  GRIDTRANSPARENT118: [366, 460], GRIDPAGING118: [366, 484], GRIDPAGING90: [394, 484],
+  GRIDFULLSCROLL: [24, 484], GRIDOSM206: [206, 480],
+};
+// Scenes that config.disable can switch off, and which themes have each one
+const SCENES = {
+  movies: ['Movie picks', 'silver black yellow blue'], sports: ['Sports Stop', 'silver yellow blue'], kids: ['Family Faves (kids)', 'silver blue'],
+  hdtv: ['HDTV', 'silver blue'], hotlist: ['HOT List', 'silver yellow'], plex: ['Premium movies', 'silver yellow blue'],
+  ppv: ['Pay-per-view', 'silver yellow blue'], specials: ['Specials', 'silver'], ondemand: ['On Demand', 'silver blue'],
+  hotlistBanner: ['HOT List banner', 'silver'], familyBanner: ['Family Faves banner', 'silver'],
+  sportsBanner: ['Sports Stop banner', 'silver'], tvguideBanner: ['TV Guide show banner', 'silver'],
+  group: ['Sponsored group', 'silver'], events: ['Events (Olympics-style)', 'silver'], promo: ['Website promo', 'silver'],
+  espanol: ['Programación en Español', 'silver'],
+  weather: ['Weather', 'silver black yellow blue'], messages: ['Message blocks', 'silver black yellow blue'],
+  copyright: ['Copyright line', 'silver black yellow blue'], banner: ['"You\'re watching" bar', 'silver black yellow blue'],
+  logo: ['Logo', 'silver black yellow blue'], dateline: ['Date line', 'silver black yellow blue'],
+};
+const MAX_LOGO = 2 * 1024 * 1024;
+// what the first bytes of an upload must be, by type
+const IMAGE_TYPES = [
+  { ext: 'png', mime: 'image/png', test: (b) => b.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex')) },
+  { ext: 'jpg', mime: 'image/jpeg', test: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { ext: 'gif', mime: 'image/gif', test: (b) => /^GIF8[79]a/.test(b.subarray(0, 6).toString('latin1')) },
+  { ext: 'webp', mime: 'image/webp', test: (b) => b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' },
+];
+const MAX_BODY = 256 * 1024;
+
+/** Writes a file so that a reader never sees it half written. */
+function writeAtomic(file, text) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, text);
+  fs.renameSync(tmp, file);
+}
+
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+/** Checks a settings change; returns { patch } or { error }. Only known keys are taken. */
+function validateSettings(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'expected a JSON object' };
+  const patch = {};
+  if (body.theme !== undefined) {
+    if (!THEMES.includes(body.theme)) return { error: `theme must be one of ${THEMES.join(', ')}` };
+    patch.theme = body.theme;
+  }
+  if (body.scrollMode !== undefined) {
+    if (!SCROLL_MODES.includes(body.scrollMode)) return { error: `scrollMode must be one of ${SCROLL_MODES.join(', ')}` };
+    patch.scrollMode = body.scrollMode;
+  }
+  for (const [k, lo, hi] of [['scrollSpeed', 5, 120], ['pageSeconds', 2, 60]]) {
+    if (body[k] === undefined) continue;
+    const n = Number(body[k]);
+    if (!Number.isFinite(n) || n < lo || n > hi) return { error: `${k} must be ${lo} to ${hi}` };
+    patch[k] = Math.round(n * 10) / 10;
+  }
+  if (body.tulsa !== undefined) {
+    const tulsa = {};
+    for (const [k, [lo, hi]] of Object.entries(FieldClock.LIMITS)) {
+      if ((body.tulsa || {})[k] === undefined) continue;
+      const n = Number(body.tulsa[k]);
+      if (!Number.isInteger(n) || n < lo || n > hi) return { error: `tulsa.${k} must be a whole number, ${lo} to ${hi}` };
+      tulsa[k] = n;
+    }
+    patch.tulsa = tulsa;
+  }
+  if (body.pauses !== undefined) {
+    const p = body.pauses || {};
+    const pauses = {};
+    for (const [k, lo, hi] of [['everyRows', 0, 100], ['seconds', 1, 30]]) {
+      if (p[k] === undefined) continue;
+      const n = Number(p[k]);
+      if (!Number.isFinite(n) || n < lo || n > hi) return { error: `pauses.${k} must be ${lo} to ${hi}` };
+      pauses[k] = k === 'everyRows' ? Math.round(n) : Math.round(n * 10) / 10;
+    }
+    for (const k of ['eachRow', 'expandedRows', 'messages', 'weather', 'logo']) if (p[k] !== undefined) pauses[k] = !!p[k];
+    patch.pauses = pauses;
+  }
+  if (body.blueHeader !== undefined) {
+    if (!['times', 'nownext'].includes(body.blueHeader)) return { error: 'blueHeader must be times or nownext' };
+    patch.blueHeader = body.blueHeader;
+  }
+  if (body.guide !== undefined) {
+    const key = String(body.guide || '').toUpperCase().replace(/\s+/g, '');
+    if (key && !GUIDES[key]) return { error: `no guide size called "${body.guide}"` };
+    patch.guide = key;
+  }
+  if (body.disable !== undefined) {
+    if (!Array.isArray(body.disable) || body.disable.some((k) => !SCENES[k])) return { error: 'disable must list scene names' };
+    patch.disable = [...new Set(body.disable)];
+  }
+  if (body.xmltv !== undefined) {
+    const x = body.xmltv || {};
+    const xmltv = {};
+    if (x.url !== undefined) {
+      const url = String(x.url || '').trim();
+      if (url && !/^https?:\/\/\S+$/i.test(url)) return { error: 'the listings address must be an http:// or https:// address (or blank)' };
+      xmltv.url = url;
+    }
+    if (x.refreshMinutes !== undefined) {
+      const n = Number(x.refreshMinutes);
+      if (!Number.isFinite(n) || n < 5 || n > 10080) return { error: 'refresh every 5 to 10080 minutes' };
+      xmltv.refreshMinutes = Math.round(n);
+    }
+    patch.xmltv = xmltv;
+  }
+  if (body.zap2it !== undefined) {
+    const z = body.zap2it || {};
+    const zap = {};
+    const text = (k, max, re) => {
+      if (z[k] === undefined) return null;
+      const v = String(z[k] ?? '').trim();
+      if (v.length > max || (re && v && !re.test(v))) return `zap2it ${k} is not valid`;
+      zap[k] = v;
+      return null;
+    };
+    const bad = text('zipCode', 80, /^[A-Za-z0-9 ,]+$/) || text('lineupId', 80, /^[\w.\-]+$/) || text('headendId', 80, /^[\w.\-]+$/)
+      || text('device', 10, /^[\w\-]+$/) || text('channels', 1000, /^[\w .,\-]+$/) || text('username', 120) || text('lang', 10, /^[a-z\-]+$/i);
+    if (bad) return { error: bad };
+    if (z.enabled !== undefined) zap.enabled = !!z.enabled;
+    if (z.country !== undefined) {
+      if (!['USA', 'CAN'].includes(z.country)) return { error: 'zap2it country must be USA or CAN' };
+      zap.country = z.country;
+    }
+    for (const [k, lo, hi] of [['guideDays', 1, 14], ['refreshHours', 1, 168]]) {
+      if (z[k] === undefined) continue;
+      const n = Number(z[k]);
+      if (!Number.isFinite(n) || n < lo || n > hi) return { error: `zap2it ${k} must be ${lo} to ${hi}` };
+      zap[k] = Math.round(n);
+    }
+    // a blank password keeps the saved one; null clears it
+    if (z.password === null) zap.password = '';
+    else if (z.password !== undefined && String(z.password) !== '') zap.password = String(z.password).slice(0, 200);
+    if (zap.enabled && !(zap.zipCode ?? true)) return { error: 'set a ZIP code for zap2it' };
+    patch.zap2it = zap;
+  }
+  if (body.logo !== undefined) {
+    if (!LOGOS.includes(body.logo)) return { error: `logo must be one of ${LOGOS.join(', ')}` };
+    patch.logo = body.logo;
+  }
+  if (body.video !== undefined) {
+    const v = body.video || {};
+    const video = {};
+    if (v.url !== undefined) {
+      const url = String(v.url || '').trim();
+      if (url && !/^(udp|rtp|https?):\/\/\S+$/i.test(url)) {
+        return { error: 'the input must be a udp://, rtp://, http:// or https:// address (or blank for no video)' };
+      }
+      video.url = url;
+    }
+    if (v.fit !== undefined) {
+      if (!FITS.includes(v.fit)) return { error: `fit must be one of ${FITS.join(', ')}` };
+      video.fit = v.fit;
+    }
+    if (v.letterbox !== undefined) video.letterbox = !!v.letterbox;
+    if (v.enhanced !== undefined) video.enhanced = !!v.enhanced;
+    patch.video = video;
+  }
+  if (body.weather !== undefined) {
+    const w = body.weather || {};
+    const weather = {};
+    const blank = (x) => x === null || x === undefined || String(x).trim() === '';
+    for (const [key, lo, hi] of [['lat', -90, 90], ['lon', -180, 180]]) {
+      if (w[key] === undefined) continue;
+      if (blank(w[key])) { weather[key] = null; continue; }
+      const n = Number(w[key]);
+      if (!Number.isFinite(n) || n < lo || n > hi) return { error: `${key} must be a number from ${lo} to ${hi}` };
+      weather[key] = Math.round(n * 10000) / 10000;
+    }
+    if (w.city !== undefined) weather.city = String(w.city || '').trim().slice(0, 40);
+    if (w.units !== undefined) {
+      if (!['F', 'C'].includes(w.units)) return { error: 'units must be F or C' };
+      weather.units = w.units;
+    }
+    patch.weather = weather;
+  }
+  if (!Object.keys(patch).length) return { error: 'nothing to change' };
+  return { patch };
+}
+
+/** Merges a validated patch into the config, one level deep for the video and weather sections. */
+function mergeSettings(config, patch) {
+  const out = { ...config };
+  if (patch.theme) out.theme = patch.theme;
+  if (patch.logo) out.logo = patch.logo;
+  if (patch.guide !== undefined) out.guide = patch.guide;
+  if (patch.blueHeader) out.blueHeader = patch.blueHeader;
+  for (const k of ['scrollMode', 'scrollSpeed', 'pageSeconds']) if (patch[k] !== undefined) out[k] = patch[k];
+  if (patch.tulsa) out.tulsa = { ...(config.tulsa || {}), ...patch.tulsa };
+  if (patch.pauses) out.pauses = { ...(config.pauses || {}), ...patch.pauses };
+  if (patch.disable) out.disable = patch.disable;
+  if (patch.video) out.video = { ...(config.video || {}), ...patch.video };
+  if (patch.weather) out.weather = { ...(config.weather || {}), ...patch.weather };
+  if (patch.xmltv) out.xmltv = { ...(config.xmltv || {}), ...patch.xmltv };
+  if (patch.zap2it) out.zap2it = { ...(config.zap2it || {}), ...patch.zap2it };
+  return out;
+}
+
+/** Messages as stored: only the fields the guide reads, blanks dropped. Returns { list } or { error }. */
+function cleanMessages(body) {
+  if (!Array.isArray(body)) return { error: 'expected a list of messages' };
+  if (body.length > 200) return { error: 'at most 200 messages' };
+  const list = body.map((m) => {
+    const out = {};
+    for (const k of ['text', 'after', 'before', 'at', 'from', 'until']) {
+      if (m && m[k] !== undefined && m[k] !== null && String(m[k]).trim() !== '') out[k] = String(m[k]).trim();
+    }
+    return out;
+  });
+  const { problems } = parseMessages(list);
+  return problems.length ? { error: problems.join('; ') } : { list };
+}
+
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+/**
+ * Starts the server. options: { root, port, host, password, getStatus(), onSettings(config, patch),
+ * onMessages(), onRefresh(restart) }. Returns a function that stops it.
+ */
+function startRemote(options) {
+  const { root } = options;
+  const configFile = path.join(root, 'config.json');
+  const messagesFile = path.join(root, 'messages.json');
+  const page = path.join(root, 'web', 'index.html');
+  let bootstrap = null;
+  try {
+    bootstrap = path.join(path.dirname(require.resolve('bootstrap/package.json')), 'dist');
+  } catch {
+    console.warn('remote: Bootstrap is not installed (run npm install); the page will be unstyled');
+  }
+  const files = {
+    '/': [page, 'text/html; charset=utf-8'],
+    '/index.html': [page, 'text/html; charset=utf-8'],
+    '/app.js': [path.join(root, 'web', 'app.js'), 'text/javascript; charset=utf-8'],
+    '/vendor/bootstrap.min.css': [bootstrap && path.join(bootstrap, 'css', 'bootstrap.min.css'), 'text/css'],
+    '/vendor/bootstrap.bundle.min.js': [bootstrap && path.join(bootstrap, 'js', 'bootstrap.bundle.min.js'), 'text/javascript'],
+  };
+
+  const send = (res, status, body, type = 'application/json') => {
+    const data = type === 'application/json' ? JSON.stringify(body) : body;
+    res.writeHead(status, {
+      'Content-Type': type,
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+    });
+    res.end(data);
+  };
+
+  const readRaw = (req, max) => new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > max) { reject(new Error(`the file is over ${Math.round(max / 1048576)} MB`)); req.destroy(); } else chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+
+  const readBody = (req) => new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(new Error('too large')); req.destroy(); } else chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null')); } catch { reject(new Error('not valid JSON')); }
+    });
+    req.on('error', reject);
+  });
+
+  const handle = async (req, res) => {
+    const url = new URL(req.url, 'http://x');
+    // Grabbers push listings with the upload token instead of the page's password and headers.
+    if (url.pathname === '/api/xmltv' && (req.method === 'PUT' || req.method === 'POST')) {
+      const token = (readJson(configFile, {}).remote || {}).uploadToken;
+      const m = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '');
+      if (!token) return send(res, 403, { error: 'uploads are off: make an upload token on the remote page first' });
+      if (!m || !safeEqual(m[1], token)) return send(res, 401, { error: 'wrong or missing upload token' });
+      let data;
+      try { data = await readRaw(req, MAX_XMLTV); } catch (err) { return send(res, 413, { error: err.message }); }
+      try {
+        const result = await installXmltv(root, data);
+        options.onListings({ at: Date.now(), ok: true, source: 'upload', ...result });
+        return send(res, 200, { ok: true, ...result });
+      } catch (err) {
+        options.onListings({ at: Date.now(), ok: false, source: 'upload', error: err.message });
+        return send(res, 400, { error: err.message });
+      }
+    }
+    if (options.password) {
+      const m = /^Basic (.+)$/.exec(req.headers.authorization || '');
+      const pass = m ? Buffer.from(m[1], 'base64').toString('utf8').replace(/^[^:]*:/, '') : '';
+      if (!safeEqual(pass, options.password)) {
+        res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="Hollywood guide", charset="UTF-8"' });
+        res.end('Password required');
+        return;
+      }
+    }
+    if (req.method === 'GET' && files[url.pathname]) {
+      const [file, type] = files[url.pathname];
+      if (!file) return send(res, 404, 'not found', 'text/plain');
+      return fs.readFile(file, (err, data) => (err ? send(res, 404, 'not found', 'text/plain') : send(res, 200, data, type)));
+    }
+    if (req.method === 'GET' && url.pathname === '/api/state') {
+      const config = readJson(configFile, {});
+      return send(res, 200, {
+        settings: {
+          theme: config.theme || 'silver',
+          blueHeader: config.blueHeader === 'nownext' ? 'nownext' : 'times',
+          logo: config.logo === 'custom' && !(config.logoFile && fs.existsSync(path.join(root, config.logoFile))) ? 'network' : config.logo || 'network',
+          guide: typeof config.guide === 'string' ? config.guide.toUpperCase().replace(/\s+/g, '') : '',
+          customGuide: !!config.guide && typeof config.guide === 'object',
+          disable: Array.isArray(config.disable) ? config.disable : [],
+          scrollMode: SCROLL_MODES.includes(config.scrollMode) ? config.scrollMode : 'continuous',
+          scrollSpeed: config.scrollSpeed || 22,
+          tulsa: { ...FieldClock.DEFAULTS, ...(config.tulsa || {}) },
+          pageSeconds: config.pageSeconds || 7,
+          pauses: { seconds: 3, everyRows: 0, eachRow: false, expandedRows: false, messages: false, weather: true, logo: true, ...(config.pauses || {}) },
+          hasCustomLogo: !!config.logoFile && fs.existsSync(path.join(root, config.logoFile)),
+          logoVersion: config.logoVersion || 0,
+          video: { url: '', fit: 'cover', letterbox: true, ...(config.video || {}) },
+          weather: { lat: null, lon: null, city: '', units: 'F', ...(config.weather || {}) },
+          xmltv: { url: '', refreshMinutes: 60, ...(config.xmltv || {}) },
+          uploadToken: (config.remote || {}).uploadToken || '',
+          zap2it: (({ password, ...z }) => ({
+            enabled: false, zipCode: '', country: 'USA', lineupId: 'DFLT', headendId: 'lineupId', device: '-',
+            guideDays: 2, refreshHours: 12, channels: '', username: '', ...z, hasPassword: !!password,
+          }))(config.zap2it || {}),
+        },
+        messages: readJson(messagesFile, []),
+        themes: THEMES,
+        guides: GUIDES,
+        scenes: SCENES,
+        ...options.getStatus(),
+      });
+    }
+    if (req.method === 'GET' && url.pathname === '/custom/logo') {
+      const config = readJson(configFile, {});
+      const file = config.logoFile && path.join(root, config.logoFile);
+      const type = file && IMAGE_TYPES.find((t) => file.endsWith(`.${t.ext}`));
+      if (!type || !file.startsWith(path.join(root, 'custom'))) return send(res, 404, 'no logo', 'text/plain');
+      return fs.readFile(file, (err, data) => (err ? send(res, 404, 'no logo', 'text/plain') : send(res, 200, data, type.mime)));
+    }
+    if (req.method === 'GET' && url.pathname === '/api/places') {
+      try {
+        return send(res, 200, { places: await (options.searchPlaces || searchPlaces)(url.searchParams.get('q')) });
+      } catch (err) {
+        return send(res, 502, { error: `place search: ${err.message}` });
+      }
+    }
+    if (req.method === 'GET' && url.pathname === '/api/zap2it/providers') {
+      try {
+        const z = readJson(configFile, {}).zap2it || {};
+        const country = ['USA', 'CAN'].includes(url.searchParams.get('country')) ? url.searchParams.get('country') : z.country;
+        return send(res, 200, { providers: await (options.findProviders || findProviders)({ ...z, country }, url.searchParams.get('zip')) });
+      } catch (err) {
+        return send(res, 502, { error: `provider search: ${err.message}` });
+      }
+    }
+    if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'not found' });
+    if (req.method === 'POST' && url.pathname === '/api/logo') {
+      if (req.headers['x-requested-with'] !== 'hollywood' || !/^image\//i.test(req.headers['content-type'] || '')) {
+        return send(res, 400, { error: 'send the image with its image/... type and the X-Requested-With: hollywood header' });
+      }
+      let data;
+      try { data = await readRaw(req, MAX_LOGO); } catch (err) { return send(res, 400, { error: err.message }); }
+      const type = IMAGE_TYPES.find((t) => t.test(data));
+      if (!type) return send(res, 400, { error: 'that is not a PNG, JPEG, GIF or WebP image' });
+      const dir = path.join(root, 'custom');
+      fs.mkdirSync(dir, { recursive: true });
+      for (const t of IMAGE_TYPES) fs.rmSync(path.join(dir, `logo.${t.ext}`), { force: true });
+      const name = `logo.${type.ext}`;
+      writeAtomic(path.join(dir, name), data);
+      const config = { ...readJson(configFile, {}), logo: 'custom', logoFile: `custom/${name}`, logoVersion: Date.now() };
+      writeAtomic(configFile, `${JSON.stringify(config, null, 2)}\n`);
+      options.onSettings(config, { logo: 'custom' });
+      return send(res, 200, { ok: true, bytes: data.length });
+    }
+    // Changes: JSON only, with the header a plain cross-site form or image can't send.
+    if (!/^application\/json\b/i.test(req.headers['content-type'] || '') || req.headers['x-requested-with'] !== 'hollywood') {
+      return send(res, 400, { error: 'send JSON with the X-Requested-With: hollywood header' });
+    }
+    let body;
+    try { body = await readBody(req); } catch (err) { return send(res, 400, { error: err.message }); }
+
+    if (req.method === 'POST' && url.pathname === '/api/settings') {
+      const { patch, error } = validateSettings(body);
+      if (error) return send(res, 400, { error });
+      const config = mergeSettings(readJson(configFile, {}), patch);
+      writeAtomic(configFile, `${JSON.stringify(config, null, 2)}\n`);
+      options.onSettings(config, patch);
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === 'PUT' && url.pathname === '/api/messages') {
+      const { list, error } = cleanMessages(body);
+      if (error) return send(res, 400, { error });
+      writeAtomic(messagesFile, `${JSON.stringify(list, null, 2)}\n`);
+      options.onMessages();
+      return send(res, 200, { ok: true, count: list.length });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/xmltv/fetch') {
+      const status = await options.onFetchNow();
+      return send(res, status.ok ? 200 : 502, status.ok ? { ok: true, ...status } : { error: status.error });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/zap2it/grab') {
+      const started = options.onZap2itNow();
+      return send(res, started.ok ? 200 : 409, started.ok ? { ok: true } : { error: started.error });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/xmltv/token') {
+      const config = readJson(configFile, {});
+      const uploadToken = body && body.off ? '' : crypto.randomBytes(18).toString('base64url');
+      config.remote = { ...(config.remote || {}), uploadToken };
+      writeAtomic(configFile, `${JSON.stringify(config, null, 2)}\n`);
+      return send(res, 200, { ok: true, uploadToken });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/refresh') {
+      options.onRefresh(!!(body && body.restart));
+      return send(res, 200, { ok: true });
+    }
+    return send(res, 404, { error: 'not found' });
+  };
+
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((err) => {
+      console.warn('remote:', err.message);
+      if (!res.headersSent) send(res, 500, { error: err.message });
+    });
+  });
+  const host = options.host || '0.0.0.0';
+  const port = Number(options.port) || 8080;
+  server.on('error', (err) => console.warn(`remote: can't listen on ${host}:${port} (${err.code || err.message})`));
+  server.listen(port, host, () => {
+    console.log(`remote: http://${host === '0.0.0.0' ? 'this-computer' : host}:${port}/${options.password ? '' : '  (no password set)'}`);
+  });
+  return () => server.close();
+}
+
+module.exports = { startRemote, validateSettings, mergeSettings, cleanMessages };

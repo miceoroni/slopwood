@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guide remote</title>
+  <link rel="stylesheet" href="/vendor/bootstrap.min.css">
+  <style>
+    .theme-swatch { height: 46px; border-radius: .4rem; border: 1px solid rgba(255,255,255,.15); }
+    .theme-silver { background: linear-gradient(#5b6066, #2b2e33); }
+    .theme-black { background: linear-gradient(#1d1d1f, #000); }
+    .theme-yellow { background: linear-gradient(#fdd27a, #e0a83c); }
+    .theme-blue { background: linear-gradient(#1d2f4b, #728a9e); }
+    .btn-check:checked + .card { outline: 2px solid var(--bs-primary); }
+    .msg-row textarea { min-height: 2.4rem; }
+    .status-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .35rem; }
+  </style>
+</head>
+<body class="bg-body-tertiary">
+  <nav class="navbar bg-body border-bottom mb-4">
+    <div class="container">
+      <span class="navbar-brand fw-semibold">Guide remote</span>
+      <div class="d-flex gap-2">
+        <button class="btn btn-outline-secondary btn-sm" id="refresh" title="Read xmltv.xml and messages again">Refresh listings</button>
+        <button class="btn btn-outline-warning btn-sm" id="restart" title="Start the guide page again">Restart guide</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container pb-5">
+    <div class="row g-4">
+      <div class="col-12">
+        <div class="card">
+          <div class="card-body d-flex flex-wrap gap-4 small" id="status">Loading…</div>
+        </div>
+      </div>
+
+      <div class="col-lg-6">
+        <form class="card h-100" id="video-form">
+          <div class="card-header fw-semibold">Video input</div>
+          <div class="card-body">
+            <label class="form-label" for="video-url">Address</label>
+            <input class="form-control font-monospace" id="video-url" placeholder="udp://127.0.0.1:6767" autocomplete="off">
+            <div class="form-text">udp:// or rtp:// MPEG-TS, http(s):// MPEG-TS, or an http(s):// .m3u8 playlist. Leave blank for no video.</div>
+            <div class="row g-3 mt-1">
+              <div class="col-sm-6">
+                <label class="form-label" for="video-fit">Fit</label>
+                <select class="form-select" id="video-fit">
+                  <option value="cover">Fill (crop)</option>
+                  <option value="contain">Whole picture</option>
+                  <option value="stretch">Stretch</option>
+                  <option value="original">Original crop</option>
+                </select>
+              </div>
+              <div class="col-sm-6 d-flex align-items-end">
+                <div class="form-check form-switch mb-2">
+                  <input class="form-check-input" type="checkbox" role="switch" id="video-letterbox">
+                  <label class="form-check-label" for="video-letterbox">Letterbox</label>
+                </div>
+                <div class="form-check form-switch mb-2 ms-3">
+                  <input class="form-check-input" type="checkbox" role="switch" id="video-enhanced">
+                  <label class="form-check-label" for="video-enhanced">Enhanced side bars</label>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="card-footer text-end"><button class="btn btn-primary">Save input</button></div>
+        </form>
+      </div>
+
+      <div class="col-lg-6">
+        <form class="card h-100" id="theme-form">
+          <div class="card-header fw-semibold">Theme</div>
+          <div class="card-body">
+            <div class="row g-3" id="themes"></div>
+            <div class="mt-3">
+              <label class="form-label small mb-1" for="blue-header">Blue grid header</label>
+              <select class="form-select form-select-sm" id="blue-header" style="max-width:320px">
+                <option value="times">Times and local clock (cable)</option>
+                <option value="nownext">Now / Next / Later, clock in ET (Dish, DirecTV)</option>
+              </select>
+            </div>
+          </div>
+          <div class="card-footer text-end"><button class="btn btn-primary">Save theme</button></div>
+        </form>
+      </div>
+
+      <div class="col-12">
+        <form class="card" id="layout-form">
+          <div class="card-header fw-semibold">Guide size and scenes</div>
+          <div class="card-body">
+            <div class="row g-4">
+              <div class="col-lg-4">
+                <label class="form-label" for="guide-size">Guide size</label>
+                <select class="form-select" id="guide-size"></select>
+                <div class="form-text" id="guide-note">The grid sizes stored in the original guide database. The video fills the space above the guide.</div>
+                <svg viewBox="0 0 720 480" class="w-100 mt-3 border rounded" style="max-width:260px" aria-label="Screen layout preview">
+                  <rect width="720" height="480" fill="#111"/>
+                  <rect id="pv-video" x="0" y="0" width="720" height="240" fill="#3a4a66"/>
+                  <rect id="pv-guide" x="0" y="240" width="720" height="220" fill="#b0b4ba"/>
+                  <text id="pv-label" x="360" y="120" fill="#fff" font-size="40" text-anchor="middle" dominant-baseline="middle">video</text>
+                </svg>
+              </div>
+              <div class="col-lg-8">
+                <div class="d-flex justify-content-between align-items-baseline">
+                  <label class="form-label mb-2">Scenes shown</label>
+                  <div class="small"><a href="#" id="scenes-all">all</a> · <a href="#" id="scenes-none">none</a></div>
+                </div>
+                <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-3 g-1" id="scenes"></div>
+                <div class="form-text">Greyed scenes don't exist in the current theme. The time-slot bar always stays.</div>
+              </div>
+            </div>
+          </div>
+          <div class="card-footer text-end"><button class="btn btn-primary">Save (restarts the guide)</button></div>
+        </form>
+      </div>
+
+      <div class="col-12">
+        <form class="card" id="scroll-form">
+          <div class="card-header fw-semibold">Scrolling</div>
+          <div class="card-body">
+            <div class="btn-group mb-3" role="group" aria-label="Scroll mode">
+              <input type="radio" class="btn-check" name="scrollMode" id="mode-continuous" value="continuous">
+              <label class="btn btn-outline-primary" for="mode-continuous">Scrolling</label>
+              <input type="radio" class="btn-check" name="scrollMode" id="mode-tulsa" value="tulsa">
+              <label class="btn btn-outline-primary" for="mode-tulsa">Tulsa scrolling</label>
+              <input type="radio" class="btn-check" name="scrollMode" id="mode-page" value="page">
+              <label class="btn btn-outline-primary" for="mode-page">Paging</label>
+            </div>
+            <div class="row g-3" id="scroll-opts">
+              <div class="col-sm-6 col-lg-3 d-none" id="tulsa-opts">
+                <div class="form-label">Step (as on the Tulsa card)</div>
+                <div class="input-group">
+                  <input class="form-control" type="number" min="1" max="8" step="1" id="tulsa-lines" aria-label="Lines per step">
+                  <span class="input-group-text">lines</span>
+                </div>
+                <div class="input-group mt-1">
+                  <span class="input-group-text">every</span>
+                  <input class="form-control" type="number" min="1" max="60" step="1" id="tulsa-fields" aria-label="Fields per step">
+                  <span class="input-group-text">fields</span>
+                </div>
+                <div class="form-text"><span id="tulsa-rate"></span> 1 every 3 matches the 2009 US capture, 1 every 4 the
+                  Mexican one, 1 every 2 the card's own demo.</div>
+              </div>
+              <div class="col-sm-6 col-lg-3" id="speed-opts">
+                <label class="form-label" for="scroll-speed">Speed (lines a second)</label>
+                <input class="form-control" type="number" min="5" max="120" step="1" id="scroll-speed">
+                <div class="form-text">22 matches the 2009 captures.</div>
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <label class="form-label" for="pause-rows">Pause every … rows</label>
+                <input class="form-control" type="number" min="0" max="100" step="1" id="pause-rows">
+                <div class="form-text">0 = don't. Counted from the top of the lineup.</div>
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <label class="form-label" for="pause-secs">Pause length (seconds)</label>
+                <input class="form-control" type="number" min="1" max="30" step="0.5" id="pause-secs">
+                <div class="form-text">Also used by the pauses below.</div>
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <div class="form-label">Also pause at</div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="pause-eachRow"><label class="form-check-label" for="pause-eachRow">every row</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="pause-expandedRows"><label class="form-check-label" for="pause-expandedRows">tall movie/sports rows</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="pause-messages"><label class="form-check-label" for="pause-messages">message blocks</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="pause-weather"><label class="form-check-label" for="pause-weather">weather</label></div>
+                <div class="form-check"><input class="form-check-input" type="checkbox" id="pause-logo"><label class="form-check-label" for="pause-logo">logo</label></div>
+              </div>
+            </div>
+            <div class="row g-3 d-none" id="page-opts">
+              <div class="col-sm-6 col-lg-3">
+                <label class="form-label" for="page-secs">Seconds per page</label>
+                <input class="form-control" type="number" min="2" max="60" step="0.5" id="page-secs">
+                <div class="form-text">Pages cut to the next few rows, as in the software demo.</div>
+              </div>
+            </div>
+          </div>
+          <div class="card-footer text-end"><button class="btn btn-primary">Save (restarts the guide)</button></div>
+        </form>
+      </div>
+
+      <div class="col-12">
+        <form class="card" id="xmltv-form">
+          <div class="card-header fw-semibold">Listings source</div>
+          <div class="card-body">
+            <div class="row g-4">
+              <div class="col-lg-6">
+                <h6 class="mb-2">Download from an address</h6>
+                <label class="form-label" for="xmltv-url">XMLTV address</label>
+                <input class="form-control font-monospace" id="xmltv-url" placeholder="http://192.168.1.10:9000/xmlguide.xmltv" autocomplete="off">
+                <div class="form-text">http(s), plain or .gz. zap2it-GuideScraping run with <code>-w</code> serves
+                  <code>http://&lt;its computer&gt;:9000/xmlguide.xmltv</code>. Blank: only uploads or a copied file.</div>
+                <div class="row g-2 mt-1 align-items-end">
+                  <div class="col-6">
+                    <label class="form-label" for="xmltv-every">Check every (minutes)</label>
+                    <input class="form-control" type="number" min="5" max="10080" id="xmltv-every">
+                  </div>
+                  <div class="col-6 d-flex gap-2">
+                    <button class="btn btn-primary flex-fill">Save</button>
+                    <button type="button" class="btn btn-outline-secondary flex-fill" id="xmltv-now">Fetch now</button>
+                  </div>
+                </div>
+              </div>
+              <div class="col-lg-6">
+                <h6 class="mb-2">Or let your grabber upload it</h6>
+                <label class="form-label" for="upload-token">Upload token</label>
+                <div class="input-group">
+                  <input class="form-control font-monospace" id="upload-token" readonly placeholder="uploads are off">
+                  <button type="button" class="btn btn-outline-primary" id="token-new">New token</button>
+                  <button type="button" class="btn btn-outline-danger" id="token-off">Off</button>
+                </div>
+                <div class="form-text mb-2">Anyone with the token can replace the listings. The upload is checked before it is used.</div>
+                <pre class="bg-body-secondary rounded p-2 small mb-0" style="white-space:pre-wrap" id="upload-example"></pre>
+              </div>
+            </div>
+            <div class="small mt-3" id="fetch-status"></div>
+          </div>
+        </form>
+      </div>
+
+      <div class="col-12">
+        <form class="card" id="zap-form">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">Zap2it grabber (built in)</span>
+            <div class="form-check form-switch mb-0">
+              <input class="form-check-input" type="checkbox" role="switch" id="zap-enabled">
+              <label class="form-check-label" for="zap-enabled">On</label>
+            </div>
+          </div>
+          <div class="card-body">
+            <p class="small text-body-secondary">The guide fetches its own listings from zap2it (tvlistings.gracenote.com) and
+              writes <code>xmltv.xml</code>, so no other grabber is needed. Use this instead of a listings address or uploads.</p>
+            <div class="row g-3">
+              <div class="col-sm-5 col-lg-3">
+                <label class="form-label" for="zap-zip">ZIP code(s)</label>
+                <input class="form-control" id="zap-zip" placeholder="55555 or 55555, 44444">
+              </div>
+              <div class="col-sm-3 col-lg-2">
+                <label class="form-label" for="zap-country">Country</label>
+                <select class="form-select" id="zap-country"><option>USA</option><option>CAN</option></select>
+              </div>
+              <div class="col-sm-4 col-lg-3 d-flex align-items-end">
+                <button type="button" class="btn btn-outline-primary w-100" id="zap-find">Find providers</button>
+              </div>
+              <div class="col-12"><div class="list-group" id="zap-providers" style="max-height:260px;overflow:auto"></div></div>
+              <div class="col-sm-5">
+                <label class="form-label" for="zap-lineup">Lineup ID</label>
+                <input class="form-control font-monospace" id="zap-lineup" placeholder="DFLT">
+              </div>
+              <div class="col-sm-4">
+                <label class="form-label" for="zap-headend">Headend ID</label>
+                <input class="form-control font-monospace" id="zap-headend" placeholder="lineupId">
+              </div>
+              <div class="col-sm-3">
+                <label class="form-label" for="zap-device">Device</label>
+                <input class="form-control font-monospace" id="zap-device" placeholder="-">
+              </div>
+              <div class="col-12 form-text mt-0">DFLT / lineupId / - is over-the-air antenna. Pick a provider above for cable or satellite.</div>
+              <div class="col-lg-6">
+                <label class="form-label" for="zap-channels">Only these channels (optional)</label>
+                <input class="form-control" id="zap-channels" placeholder="e.g. WABC, 7, ESPN">
+                <div class="form-text">Call letters, numbers or zap2it channel IDs, separated by commas. Blank: the whole lineup.</div>
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <label class="form-label" for="zap-days">Days ahead</label>
+                <input class="form-control" type="number" min="1" max="14" id="zap-days">
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <label class="form-label" for="zap-hours">Grab every (hours)</label>
+                <input class="form-control" type="number" min="1" max="168" id="zap-hours">
+              </div>
+              <div class="col-12">
+                <details>
+                  <summary class="small">Zap2it account (only needed if Lineup ID is blank)</summary>
+                  <div class="row g-3 mt-1">
+                    <div class="col-sm-6"><input class="form-control" id="zap-user" placeholder="email" autocomplete="off"></div>
+                    <div class="col-sm-6"><input class="form-control" type="password" id="zap-pass" autocomplete="new-password"></div>
+                    <div class="col-12 form-text mt-0">The password is stored in config.json on the guide computer and never sent back to this page.</div>
+                  </div>
+                </details>
+              </div>
+            </div>
+            <div class="small mt-3" id="zap-status"></div>
+          </div>
+          <div class="card-footer d-flex justify-content-between">
+            <button type="button" class="btn btn-outline-secondary" id="zap-now">Grab now</button>
+            <button class="btn btn-primary">Save</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="col-12">
+        <form class="card" id="logo-form">
+          <div class="card-header fw-semibold">Station-break logo</div>
+          <div class="card-body">
+            <div class="row g-4 align-items-start">
+              <div class="col-md-5">
+                <div class="d-grid gap-2" id="logo-choices">
+                  <div class="form-check"><input class="form-check-input" type="radio" name="logo" id="logo-network" value="network">
+                    <label class="form-check-label" for="logo-network">Built-in: TV Guide Network <span class="text-body-secondary small">(yellow theme: TV Guide Channel)</span></label></div>
+                  <div class="form-check"><input class="form-check-input" type="radio" name="logo" id="logo-pop" value="pop">
+                    <label class="form-check-label" for="logo-pop">Built-in: Pop <span class="text-body-secondary small">(silver theme)</span></label></div>
+                  <div class="form-check"><input class="form-check-input" type="radio" name="logo" id="logo-custom" value="custom">
+                    <label class="form-check-label" for="logo-custom">My uploaded logo</label></div>
+                  <div class="form-check"><input class="form-check-input" type="radio" name="logo" id="logo-none" value="none">
+                    <label class="form-check-label" for="logo-none">No logo</label></div>
+                </div>
+                <label class="form-label mt-3" for="logo-file">Upload a logo</label>
+                <input class="form-control" type="file" id="logo-file" accept="image/png,image/jpeg,image/gif,image/webp">
+                <div class="form-text">PNG (transparency works), JPEG, GIF or WebP, up to 2 MB. It is centred on a 720-wide panel and
+                  scaled down to fit: 116 lines tall in silver, 90 in black, 190 in yellow. Uploading switches to it.</div>
+              </div>
+              <div class="col-md-7">
+                <div class="small text-body-secondary mb-1">Uploaded logo</div>
+                <div class="border rounded d-flex align-items-center justify-content-center bg-black" style="height:140px">
+                  <img id="logo-preview" alt="" style="max-width:100%;max-height:130px" class="d-none">
+                  <span id="logo-empty" class="text-body-secondary small">None uploaded yet</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="card-footer text-end"><button class="btn btn-primary">Save logo choice</button></div>
+        </form>
+      </div>
+
+      <div class="col-12">
+        <form class="card" id="weather-form">
+          <div class="card-header fw-semibold">Weather location</div>
+          <div class="card-body">
+            <label class="form-label" for="place-q">Find a place</label>
+            <div class="input-group mb-2">
+              <input class="form-control" id="place-q" placeholder="City or ZIP code, e.g. Tulsa, OK or 74103" autocomplete="off">
+              <button class="btn btn-outline-primary" type="button" id="place-search">Search</button>
+            </div>
+            <div class="list-group mb-3" id="places"></div>
+            <div class="row g-3">
+              <div class="col-sm-6 col-lg-3">
+                <label class="form-label" for="weather-lat">Latitude</label>
+                <input class="form-control" id="weather-lat" inputmode="decimal" placeholder="40.7128">
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <label class="form-label" for="weather-lon">Longitude</label>
+                <input class="form-control" id="weather-lon" inputmode="decimal" placeholder="-74.0060">
+              </div>
+              <div class="col-sm-8 col-lg-4">
+                <label class="form-label" for="weather-city">Name shown on screen</label>
+                <input class="form-control" id="weather-city" maxlength="40" placeholder="Blank: the weather.gov place name">
+              </div>
+              <div class="col-sm-4 col-lg-2">
+                <label class="form-label" for="weather-units">Units</label>
+                <select class="form-select" id="weather-units">
+                  <option value="F">°F</option>
+                  <option value="C">°C</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-text">US locations only (weather.gov). Pick a search result to fill these in, or type coordinates. Clear both numbers to turn the weather off.</div>
+          </div>
+          <div class="card-footer d-flex justify-content-between">
+            <button type="button" class="btn btn-outline-secondary" id="weather-off">Turn weather off</button>
+            <button class="btn btn-primary">Save location</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="col-12">
+        <form class="card" id="messages-form">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">Message blocks</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="add-message">Add message</button>
+          </div>
+          <div class="card-body">
+            <div id="messages"></div>
+            <p class="text-body-secondary mb-0 d-none" id="no-messages">No messages. Add one to show it in the grid.</p>
+          </div>
+          <div class="card-footer text-end"><button class="btn btn-primary">Save messages</button></div>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <template id="message-template">
+    <div class="msg-row border rounded p-3 mb-3">
+      <div class="row g-2">
+        <div class="col-12">
+          <label class="form-label small mb-1">Text</label>
+          <textarea class="form-control" data-k="text" rows="2" maxlength="400"></textarea>
+        </div>
+        <div class="col-sm-4 col-lg-3">
+          <label class="form-label small mb-1">Position</label>
+          <select class="form-select" data-k="where">
+            <option value="after">After channel</option>
+            <option value="before">Before channel</option>
+            <option value="start">Top of lineup</option>
+            <option value="end">Bottom of lineup</option>
+          </select>
+        </div>
+        <div class="col-sm-8 col-lg-2">
+          <label class="form-label small mb-1">Channel</label>
+          <input class="form-control" data-k="channel" list="channel-list" placeholder="Call letters or number">
+        </div>
+        <div class="col-sm-5 col-lg-3">
+          <label class="form-label small mb-1">From (optional)</label>
+          <input class="form-control" type="datetime-local" data-k="from">
+        </div>
+        <div class="col-sm-5 col-lg-3">
+          <label class="form-label small mb-1">Until (optional)</label>
+          <input class="form-control" type="datetime-local" data-k="until">
+        </div>
+        <div class="col-sm-2 col-lg-1 d-flex align-items-end">
+          <button type="button" class="btn btn-outline-danger w-100" data-remove title="Remove">✕</button>
+        </div>
+      </div>
+    </div>
+  </template>
+  <datalist id="channel-list"></datalist>
+
+  <div class="toast-container position-fixed bottom-0 end-0 p-3">
+    <div class="toast align-items-center border-0" id="toast" role="status" aria-live="polite">
+      <div class="d-flex">
+        <div class="toast-body" id="toast-text"></div>
+        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/vendor/bootstrap.bundle.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
