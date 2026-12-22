@@ -693,8 +693,29 @@ function buildPass() {
   return list;
 }
 
+// What has been shown since the last report to the main process, for the /stats pages.
+const STATION_BREAK = { weather: 'weather', banner: 'banner', logo: 'logo', dateline: 'dateline' };
+const freshCounts = () => ({ passes: 0, channels: 0, messages: 0, scenes: {} });
+let counts = freshCounts();
+let recounting = false; // redraw() puts back rows that have been counted already
+let countedScene = '';
+function count(item) {
+  const scene = item.scene || (item.copyright || item.type === 'footer' ? 'copyright' : STATION_BREAK[item.type]) || '';
+  const again = item.counted || recounting || (item.scene && scene === countedScene);
+  if (item.type !== 'weather-panel') countedScene = scene;
+  if (again) return;
+  item.counted = true;
+  if (item.type === 'channel' && !scene) counts.channels++;
+  if (item.type === 'message' && !data.error) counts.messages++;
+  if (scene) counts.scenes[scene] = (counts.scenes[scene] || 0) + 1;
+}
+function report() {
+  window.guide.report(counts);
+  counts = freshCounts();
+}
+
 function peekItem() {
-  if (pos >= pass.length) { turn++; pass = buildPass(); pos = 0; }
+  if (pos >= pass.length) { counts.passes++; turn++; pass = buildPass(); pos = 0; }
   return pass[pos];
 }
 
@@ -707,6 +728,7 @@ function nextItem() {
 function append(item) {
   let node;
   let pending;
+  count(item);
   if (item.entry) lastShown.set(Layout.titleKey(item.entry.programme), ++shownCount);
   if (item.source) sourceTurn = item.source;
   if (item.type === 'channel') {
@@ -771,7 +793,7 @@ function showPage() {
   scrollY = 0;
   pageAge = 0;
   const first = peekItem();
-  if (STICKY.has(first.type)) setHeader(nextItem());
+  if (STICKY.has(first.type)) { count(first); setHeader(nextItem()); }
   else if (first.type === 'channel') setHeader(TIMEBAR);
   else if (first.type === 'summary-bar' && pass[pos + 1] && STICKY.has(pass[pos + 1].type)) {
     // sports: the title bar and the first event share a page, under that event's tab
@@ -797,6 +819,12 @@ function showPage() {
 
 /** Re-draw what is on screen in place (new half hour, or new data). */
 function redraw() {
+  recounting = queue.length > 0;
+  drawAgain();
+  recounting = false;
+}
+
+function drawAgain() {
   const shown = queue.map((q) => q.item);
   headerKey = '';
   setHeader(TIMEBAR); // the rebuilt track starts on a channel, under the time slots
@@ -1015,6 +1043,7 @@ async function reload() {
   await reload();
   window.guide.onChange(reload);
   setInterval(tick, 1000);
+  setInterval(report, 5000);
   setInterval(reload, 30 * 60000); // pull further-ahead listings into memory
   requestAnimationFrame(frame);
 })();

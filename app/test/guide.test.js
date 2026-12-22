@@ -6,6 +6,8 @@ const os = require('os');
 const path = require('path');
 const L = require('../lib/layout');
 const X = require('../lib/xmltv');
+const { createStats } = require('../lib/stats');
+const { statsPage, logPage, memoryCsv, reportXml } = require('../lib/stats-page');
 
 const at = (h, m) => new Date(2026, 11, 12, h, m).getTime();
 const p = (start, stop, extra = {}) => ({ start, stop, title: 'T', categories: [], actors: [], ...extra });
@@ -338,6 +340,60 @@ test('cable company logos: a panel for every company, and only known ones are ac
     { logo: 'cable', cableCompany: 'cox', specialCells: 'halloween' });
   assert.match(R.validateSettings({ cableCompany: '../x' }).error, /cableCompany/);
   assert.match(R.validateSettings({ specialCells: 'easter' }).error, /specialCells/);
+});
+
+test('statistics: grid pulls follow the original procedure, and its events are logged', () => {
+  let t = Date.parse('2026-12-22T20:05:00Z');
+  const stats = createStats({ now: () => t, memory: () => 1000, statfs: () => ({ bavail: 3, bfree: 4, blocks: 10, bsize: 1024 ** 3 }) });
+  const show = { start: t - 60000, stop: t + 60 * 60000 };
+  stats.loaded([{ programmes: [show] }]);
+  assert.deepStrictEqual(stats.snapshot().pulls.map((p) => [p.code, p.rows, p.err]), [[4199, 1, 0]]);
+  assert.strictEqual(stats.snapshot().events.length, 0); // a good pull after a good one is not an event
+  t += 3 * 3600000;
+  stats.gridPull();
+  t += 30 * 60000;
+  stats.gridPull(); // inside the hour: in the pull log only
+  t += 31 * 60000;
+  stats.gridPull();
+  stats.loaded([{ programmes: [{ start: t, stop: t + 1 }, { start: t, stop: t + 60000 }] }]);
+  const s = stats.snapshot();
+  assert.deepStrictEqual(s.pulls.map((p) => [p.code, p.err]).reverse(), [[4199, 0], [8506, 1], [8507, 1], [8507, 2], [8512, 0]]);
+  assert.deepStrictEqual(s.events.map((e) => [e.code, e.type]).reverse(), [[8506, 'Error'], [8507, 'Error'], [8512, 'Information']]);
+  assert.strictEqual(s.events[0].message, 'The LegacyProgramListing query returned 2 rows.');
+  t += 25 * 3600000;
+  stats.gridPull();
+  assert.strictEqual(stats.snapshot().pulls.length, 1); // kept for 24 hours
+});
+
+test('statistics: health reports, heartbeat, video and what was shown', () => {
+  let t = Date.parse('2026-12-22T20:05:00Z');
+  let kb = 1000;
+  const stats = createStats({ now: () => t, memory: () => kb, statfs: () => ({ bavail: 3, bfree: 4, blocks: 10, bsize: 1024 ** 3 }) });
+  const health = (source) => stats.health().find((r) => r.source.startsWith(source));
+  assert.deepStrictEqual(health('DriveSpace').data.map((d) => [d.name, d.value, d.units]), [['Free', '3.00', 'GBytes'], ['Used', '6.00', 'GBytes']]);
+  assert.strictEqual(health('Heartbeat').errors[0].text, 'No heartbeat has been received');
+  stats.heartbeat({ passes: 1, channels: 40, scenes: { movies: 2, '<b>': 1, __proto__: 3 } });
+  stats.heartbeat({ channels: -5, scenes: { movies: 1 } });
+  assert.deepStrictEqual(stats.snapshot().shown, { passes: 1, channels: 40, messages: 0, scenes: { movies: { count: 3, last: t } } });
+  t += 31000;
+  stats.checkHeartbeat();
+  stats.checkHeartbeat(); // once for each silence
+  assert.strictEqual(health('Heartbeat').data[0].value, '31.0');
+  stats.sampleMemory(); kb = 3000; stats.sampleMemory(); stats.logMemory();
+  const address = 'http://me:secret@tv.example/live.m3u8?token=abc';
+  stats.videoMessage({ type: 'init', data: Buffer.alloc(10) }, address);
+  stats.videoMessage({ type: 'error', message: `bad "${address}"` }, address);
+  stats.received({ ok: false, source: address, error: 'HTTP 500' });
+  stats.received({ ok: false, source: 'upload', error: 'the file has no channels' });
+  const s = stats.snapshot();
+  assert.deepStrictEqual(s.events.map((e) => e.code), [4150, 12342, 8206, 8308, 4169, 8277]);
+  assert.deepStrictEqual(s.events[4].values.map((v) => v.value), ['3000K', '2000K', '3000K']);
+  assert.ok(!/secret|token/.test(JSON.stringify(s)));
+  s.events[0].message = '<script>'; // text from outside is escaped
+  for (const page of [statsPage(s), logPage(s, 'Error')]) assert.ok(page.includes('&lt;script&gt;') && !page.includes('<script'));
+  assert.ok(!logPage(s, 'Error').includes('Memory usage statistics.'));
+  assert.match(memoryCsv(s), /^Datetime,Pagefile,Avg Pagefile,Peak Pagefile\r\n[\d/]+ [\d:]+,3000,2000,3000\r\n$/);
+  assert.match(reportXml(s), /<datum name="Free" type="System.Double" units="GBytes">3.00<\/datum>/);
 });
 
 test('weather stays off without a location', () => {

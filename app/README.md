@@ -206,6 +206,33 @@ The `remote` section of `config.json`:
 | `host` | `"0.0.0.0"` (default: reachable from your network) or `"127.0.0.1"` (this computer only) |
 | `password` | `""` = none. Set one if other people share your network; the browser then asks for it (any user name) |
 
+### Statistics
+
+`http://<guide computer>:8080/stats` shows plain tables with no script or style sheet, and reloads
+itself every 30 seconds. The same password applies.
+
+| Page | What it has |
+|---|---|
+| `/stats` | running time, settings, video input, system health, memory, scenes shown, the latest grid pulls and events |
+| `/stats/log` | the event log since the guide started (the last 1,000), all or one type |
+| `/stats/pulls` | every grid pull in the last 24 hours, with its row count |
+| `/stats/memory.csv` | memory use, one line every 15 minutes |
+| `/stats/report.xml` | the health reports |
+| `/api/stats` | everything as JSON |
+
+The setup bundle has no web pages in it. It has the programs that fed one: a Health Monitor service that
+sent its reports to `HealthMonitorWebServices/ReportService.asmx`, on a server that isn't in the files.
+What comes from the original:
+- the health reports (`DriveSpace`, `Heartbeat.DG`, `DbHealth.1`), with their value names, units and XML elements;
+- the event numbers, types, categories and message texts, from its message files (spelling kept);
+- the grid pull log and its rules, from `usp_grd_LegacyProgramListing`: the first empty pull is an error,
+  and "still" empty ones are logged once an hour;
+- the memory report's three figures, its 15 minutes and the CSV column names.
+
+What is this guide's own: the page layout, the count of scenes and rows shown, and what the figures measure.
+"Pagefile" is the memory of all the guide's processes, a grid pull counts the programmes in the grid's 90
+minutes, and `DbHealth.1` is about `xmltv.xml`. The figures start again when the app does.
+
 The page uses Bootstrap from `node_modules`, so it works without internet access. Run `npm install`
 once after updating.
 

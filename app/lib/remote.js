@@ -18,6 +18,9 @@
 //   POST /api/xmltv/token  make a new upload token
 //   GET  /api/zap2it/providers?zip=   cable/satellite/antenna lineups for a ZIP code
 //   POST /api/zap2it/grab  run the built-in zap2it grabber now
+//   GET  /stats            statistics as plain HTML; also /stats/log, /stats/pulls,
+//                          /stats/memory.csv and /stats/report.xml (lib/stats-page.js)
+//   GET  /api/stats        the same figures as JSON
 //
 // Changes need a JSON body and the X-Requested-With header, so another web page can't make a
 // visitor's browser send them. Set remote.password to require a password (HTTP Basic).
@@ -31,6 +34,7 @@ const { parseMessages } = require('./messages');
 const { searchPlaces } = require('./geocode');
 const { installXmltv } = require('./listings');
 const { findProviders } = require('./zap2it');
+const { statsPage, logPage, pullsPage, memoryCsv, reportXml } = require('./stats-page');
 const FieldClock = require('./fieldclock');
 
 const MAX_XMLTV = 100 * 1024 * 1024; // as sent (gzip makes this go much further)
@@ -409,6 +413,26 @@ function startRemote(options) {
         cableCompanies: COBRANDS,
         ...options.getStatus(),
       });
+    }
+    if (req.method === 'GET' && options.getStats && /^\/(api\/)?stats(\/|$)/.test(url.pathname)) {
+      const stats = options.getStats();
+      const html = (text) => send(res, 200, text, 'text/html; charset=utf-8');
+      switch (url.pathname) {
+        case '/api/stats': return send(res, 200, stats);
+        case '/stats': case '/stats/': {
+          const config = readJson(configFile, {});
+          return html(statsPage(stats, {
+            settings: [['Theme', config.theme || 'silver'], ['Guide size', typeof config.guide === 'string' && config.guide ? config.guide : 'theme default'],
+              ['Scroll mode', SCROLL_MODES.includes(config.scrollMode) ? config.scrollMode : 'continuous']],
+            sceneNames: Object.fromEntries(Object.entries(SCENES).map(([k, [name]]) => [k, name])),
+          }));
+        }
+        case '/stats/log': return html(logPage(stats, url.searchParams.get('type')));
+        case '/stats/pulls': return html(pullsPage(stats));
+        case '/stats/memory.csv': return send(res, 200, memoryCsv(stats), 'text/csv; charset=utf-8');
+        case '/stats/report.xml': return send(res, 200, reportXml(stats), 'text/xml; charset=utf-8');
+        default: return send(res, 404, 'not found', 'text/plain');
+      }
     }
     const panel = req.method === 'GET' && /^\/cobrand\/([a-z0-9-]+)$/.exec(url.pathname);
     if (panel) {
