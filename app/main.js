@@ -9,6 +9,8 @@ const { readMessages } = require('./lib/messages');
 const { startRemote } = require('./lib/remote');
 const { startXmltvPull, installXmltv } = require('./lib/listings');
 const { grabZap2it } = require('./lib/zap2it');
+const COBRANDS = require('./lib/cobrands');
+const { createStats } = require('./lib/stats');
 
 const ROOT = __dirname;
 // Where config.json, messages.json, xmltv.xml and custom/ live: the app folder, unless GUIDE_DATA
@@ -21,6 +23,10 @@ const HOUR = 3600000;
 // GUIDE_NOW="2026-12-12T20:32" previews the guide as of another time (handy for old files).
 const offset = process.env.GUIDE_NOW ? Date.parse(process.env.GUIDE_NOW) - Date.now() || 0 : 0;
 
+/** Memory in use by all of the app's processes, in KB. */
+const appMemory = () => app.getAppMetrics().reduce((n, p) => n + (p.memory.privateBytes || p.memory.workingSetSize), 0);
+const stats = createStats({ dataDir: DATA, offset, memory: appMemory }); // for the /stats pages
+
 function readConfig() {
   try {
     return JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8'));
@@ -31,6 +37,12 @@ function readConfig() {
 }
 
 async function loadGuide() {
+  const result = await readGuide();
+  stats.loaded(result.channels, result.error);
+  return result;
+}
+
+async function readGuide() {
   const now = Date.now() + offset;
   try {
     if (!fs.existsSync(XMLTV)) {
@@ -65,6 +77,10 @@ let win = null;
 let lastLoad = null; // the last listings load, for the remote page's status
 let pull = { stop: () => {}, now: async () => ({ ok: false, error: 'no listings address set' }) };
 let lastFetch = null; // the last download or upload of xmltv.xml
+function setFetch(status) {
+  lastFetch = status;
+  stats.received(status);
+}
 
 /** config.zap2it: the built-in grabber, at start and every refreshHours (see lib/zap2it.js). */
 let zapTimer = null;
@@ -85,8 +101,8 @@ function runZap2it() {
   lastFetch = { at, source: 'zap2it', running: true, ok: true, progress: 'starting' };
   grabZap2it(z, { log: (text) => { if (lastFetch && lastFetch.running) lastFetch.progress = text.replace(/^zap2it: /, ''); } })
     .then((guide) => installXmltv(DATA, Buffer.from(guide.xml)))
-    .then((result) => { lastFetch = { at: Date.now(), source: 'zap2it', ok: true, ...result }; console.log(`zap2it: ${result.channels} channels, ${result.programmes} programmes`); })
-    .catch((err) => { lastFetch = { at: Date.now(), source: 'zap2it', ok: false, error: err.message }; console.warn('zap2it:', err.message); })
+    .then((result) => { setFetch({ at: Date.now(), source: 'zap2it', ok: true, ...result }); console.log(`zap2it: ${result.channels} channels, ${result.programmes} programmes`); })
+    .catch((err) => { setFetch({ at: Date.now(), source: 'zap2it', ok: false, error: err.message }); console.warn('zap2it:', err.message); })
     .finally(() => {
       zapRunning = false;
       const hours = Math.max(1, Number((config.zap2it || {}).refreshHours) || 12);
@@ -98,7 +114,7 @@ function runZap2it() {
 /** config.xmltv.url: download the listings on a schedule (see lib/listings.js). */
 function restartPull() {
   pull.stop();
-  pull = startXmltvPull(config.xmltv || {}, DATA, (status) => { lastFetch = status; });
+  pull = startXmltvPull(config.xmltv || {}, DATA, setFetch);
 }
 
 function restartWeather() {
@@ -132,9 +148,13 @@ function createWindow() {
   ipcMain.removeAllListeners('video-start');
   ipcMain.on('video-start', () => {
     stopVideo();
+    stats.videoStopped();
     const options = config.video || {};
     if (!options.url) return;
-    stopVideo = startVideo(options, (msg) => !win.isDestroyed() && win.webContents.send('video', msg));
+    stopVideo = startVideo(options, (msg) => {
+      stats.videoMessage(msg, options.url);
+      if (!win.isDestroyed()) win.webContents.send('video', msg);
+    });
   });
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
@@ -156,6 +176,9 @@ function createWindow() {
 
   ipcMain.removeHandler('init');
   ipcMain.handle('init', () => ({ config: withLogo(config), offset }));
+  ipcMain.removeAllListeners('heartbeat');
+  ipcMain.on('heartbeat', (_event, counts) => stats.heartbeat(counts));
+  win.webContents.on('did-finish-load', stats.sceneSwitch);
 }
 
 /**
@@ -163,6 +186,10 @@ function createWindow() {
  * leave an empty panel in the station break: use the built-in logo instead and say why.
  */
 function withLogo(c) {
+  if (c.logo === 'cable' && !Object.hasOwn(COBRANDS, c.cableCompany || '')) {
+    console.warn(`logo: no cable company called "${c.cableCompany || ''}" in lib/cobrands.js; showing the built-in logo.`);
+    return { ...c, logo: 'network' };
+  }
   if (c.logo !== 'custom') return c;
   const file = c.logoFile && path.join(DATA, c.logoFile);
   if (file && file.startsWith(path.join(DATA, 'custom')) && fs.existsSync(file)) return c;
@@ -191,14 +218,20 @@ function startRemoteControl() {
     }),
     onSettings: (next, patch) => {
       config = next;
+      // parts of the look: they restart the guide as a theme does
+      if (patch.blackStyle || patch.cableCompany || patch.specialCells) patch = { ...patch, theme: next.theme || 'silver' };
       if (patch.weather) restartWeather();
       if (patch.xmltv) restartPull();
       if (patch.zap2it) restartZap2it();
       // theme and input are read when the page starts: start it again (it restarts the video)
       if ((patch.theme || patch.video || patch.logo || patch.guide !== undefined || patch.disable || patch.blueHeader
-        || patch.scrollMode || patch.scrollSpeed || patch.tulsa || patch.pageSeconds || patch.pauses) && win && !win.isDestroyed()) win.reload();
+        || patch.scrollMode || patch.scrollSpeed || patch.tulsa || patch.pageSeconds || patch.pauses) && win && !win.isDestroyed()) {
+        stats.configChanged();
+        win.reload();
+      }
     },
-    onListings: (status) => { lastFetch = status; },
+    onListings: setFetch,
+    getStats: () => stats.snapshot(),
     onFetchNow: () => pull.now(),
     onZap2itNow: () => runZap2it(),
     onMessages: () => win && !win.isDestroyed() && win.webContents.send('xmltv-changed'),
@@ -212,6 +245,6 @@ function startRemoteControl() {
 const started = Date.now();
 
 ipcMain.handle('load', loadGuide);
-app.whenReady().then(() => { createWindow(); startRemoteControl(); restartPull(); restartZap2it(); });
+app.whenReady().then(() => { stats.start(); createWindow(); startRemoteControl(); restartPull(); restartZap2it(); });
 app.on('window-all-closed', () => app.quit());
 app.on('will-quit', () => stopVideo());

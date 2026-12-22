@@ -21,6 +21,7 @@
     <div class="container">
       <span class="navbar-brand fw-semibold">Guide remote</span>
       <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary btn-sm" href="/stats">Statistics</a>
         <button class="btn btn-outline-secondary btn-sm" id="refresh" title="Read xmltv.xml and messages again">Refresh listings</button>
         <button class="btn btn-outline-warning btn-sm" id="restart" title="Start the guide page again">Restart guide</button>
       </div>
@@ -78,6 +79,25 @@
               <select class="form-select form-select-sm" id="blue-header" style="max-width:320px">
                 <option value="times">Times and local clock (cable)</option>
                 <option value="nownext">Now / Next / Later, clock in ET (Dish, DirecTV)</option>
+              </select>
+            </div>
+            <div class="mt-3">
+              <label class="form-label small mb-1" for="black-style">Black grid style</label>
+              <select class="form-select form-select-sm" id="black-style" style="max-width:320px">
+                <option value="gold">Plain cells, two 36-line rows (2010)</option>
+                <option value="genre">Purple movies and green sports, 48-line rows (2012)</option>
+              </select>
+            </div>
+            <div class="mt-3">
+              <label class="form-label small mb-1" for="special-cells">Special cells (silver and blue)</label>
+              <select class="form-select form-select-sm" id="special-cells" style="max-width:320px">
+                <option value="auto">In season, by the date</option>
+                <option value="christmas">Christmas all year</option>
+                <option value="halloween">Halloween all year</option>
+                <option value="oscar">Oscar winners all year</option>
+                <option value="finale">Season finales all year</option>
+                <option value="shark">Sharks all year</option>
+                <option value="off">Off</option>
               </select>
             </div>
           </div>
@@ -298,7 +318,10 @@
                   <div class="form-check"><input class="form-check-input" type="radio" name="logo" id="logo-network" value="network">
                     <label class="form-check-label" for="logo-network">Built-in: TV Guide Network <span class="text-body-secondary small">(yellow theme: TV Guide Channel)</span></label></div>
                   <div class="form-check"><input class="form-check-input" type="radio" name="logo" id="logo-pop" value="pop">
-                    <label class="form-check-label" for="logo-pop">Built-in: Pop <span class="text-body-secondary small">(silver theme)</span></label></div>
+                    <label class="form-check-label" for="logo-pop">Built-in: Pop <span class="text-body-secondary small">(silver and black themes)</span></label></div>
+                  <div class="form-check"><input class="form-check-input" type="radio" name="logo" id="logo-cable" value="cable">
+                    <label class="form-check-label" for="logo-cable">Cable company, beside the TV Guide Network logo</label>
+                    <select class="form-select form-select-sm mt-1" id="cable-company" aria-label="Cable company"></select></div>
                   <div class="form-check"><input class="form-check-input" type="radio" name="logo" id="logo-custom" value="custom">
                     <label class="form-check-label" for="logo-custom">My uploaded logo</label></div>
                   <div class="form-check"><input class="form-check-input" type="radio" name="logo" id="logo-none" value="none">
@@ -310,6 +333,8 @@
                   scaled down to fit: 116 lines tall in silver, 90 in black, 190 in yellow. Uploading switches to it.</div>
               </div>
               <div class="col-md-7">
+                <div class="small text-body-secondary mb-1">Cable company panel</div>
+                <img id="cable-preview" alt="" class="rounded mb-3" style="max-width:100%">
                 <div class="small text-body-secondary mb-1">Uploaded logo</div>
                 <div class="border rounded d-flex align-items-center justify-content-center bg-black" style="height:140px">
                   <img id="logo-preview" alt="" style="max-width:100%;max-height:130px" class="d-none">

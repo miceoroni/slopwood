@@ -179,8 +179,8 @@ lets you:
   `pauses.seconds`). For paging you set the seconds per page;
 - switch **scenes** on and off: each summary, banner and station-break piece. This writes
   `disable`; scenes that the current theme doesn't have are greyed;
-- choose the **station-break logo**: the built-in TV Guide Network or Pop logo, your own uploaded
-  image, or none. Uploads can be PNG (transparency works), JPEG, GIF or WebP, up to 2 MB, and are
+- choose the **station-break logo**: the built-in TV Guide Network or Pop logo, one of 176 cable
+  companies' panels, your own uploaded image, or none. Uploads can be PNG (transparency works), JPEG, GIF or WebP, up to 2 MB, and are
   saved as `custom/logo.*`. The image is centred on the logo panel and scaled down to fit it: 116
   lines tall in silver, 190 in yellow (on its tan panel), and 90 in black, which gets a logo panel
   only when you upload one;
@@ -206,6 +206,33 @@ The `remote` section of `config.json`:
 | `host` | `"0.0.0.0"` (default: reachable from your network) or `"127.0.0.1"` (this computer only) |
 | `password` | `""` = none. Set one if other people share your network; the browser then asks for it (any user name) |
 
+### Statistics
+
+`http://<guide computer>:8080/stats` shows plain tables with no script or style sheet, and reloads
+itself every 30 seconds. The same password applies.
+
+| Page | What it has |
+|---|---|
+| `/stats` | running time, settings, video input, system health, memory, scenes shown, the latest grid pulls and events |
+| `/stats/log` | the event log since the guide started (the last 1,000), all or one type |
+| `/stats/pulls` | every grid pull in the last 24 hours, with its row count |
+| `/stats/memory.csv` | memory use, one line every 15 minutes |
+| `/stats/report.xml` | the health reports |
+| `/api/stats` | everything as JSON |
+
+The setup bundle has no web pages in it. It has the programs that fed one: a Health Monitor service that
+sent its reports to `HealthMonitorWebServices/ReportService.asmx`, on a server that isn't in the files.
+What comes from the original:
+- the health reports (`DriveSpace`, `Heartbeat.DG`, `DbHealth.1`), with their value names, units and XML elements;
+- the event numbers, types, categories and message texts, from its message files (spelling kept);
+- the grid pull log and its rules, from `usp_grd_LegacyProgramListing`: the first empty pull is an error,
+  and "still" empty ones are logged once an hour;
+- the memory report's three figures, its 15 minutes and the CSV column names.
+
+What is this guide's own: the page layout, the count of scenes and rows shown, and what the figures measure.
+"Pagefile" is the memory of all the guide's processes, a grid pull counts the programmes in the grid's 90
+minutes, and `DbHealth.1` is about `xmltv.xml`. The figures start again when the app does.
+
 The page uses Bootstrap from `node_modules`, so it works without internet access. Run `npm install`
 once after updating.
 
@@ -213,25 +240,44 @@ once after updating.
 
 `silver` is the TV Guide Network/Pop grid. `black` is the 2010 TV Guide Network "Gold" package from
 the same database: 720x366 video, an 18-line header and two 36-line rows in DIN Medium, flat black
-cells with no genre colours, and its own grey badges. All of its sizes, fonts and colours come from
-the database's `GRID SCROLLING118` layout.
+cells with no genre colours, and its own grey badges. Its sizes, fonts and colours come from the
+database's `GRID SCROLLING118` layout. The clock ("3:11pm"), the plain "3:00" time slots and the
+channel names' spacing follow Pop as it aired in April 2016. A recording from January 2016 gave the
+arrows' place, and the station break: the `footer` line takes over the header, above the Pop logo
+(`"logo": "pop"`).
+
+Set `"blackStyle": "genre"` for the other black grid in that database: `GRID366` of the Channel OSG
+package, last changed in January 2012. The remote page has the same switch under Theme.
+- **Layout:** 720x366 video, the grid in `[0,366,720,484]`, Gold's 18-line header and clock, and
+  48-line rows that grow for movies and sports.
+- **Cells:** black, with purple movies (pay-per-view too) and green sports, from the `bg` art set.
+  The text is DIN Bold 19 with a one-pixel shadow.
+- **Scenes:** the movie summary in Gold's plain style, the sponsored group, the website promo, the
+  weather and a logo.
+- **One repair:** the art for two- and three-line movie rows is plain black in the original files,
+  unlike the taller ones, so those rows use the ordinary purple movie cell and the four-line art.
 
 `blue` is TV Guide Channel's blue grid, from about 2004-2007, built from the `hg` art set and the
 blue packages in the guide database: PCTV for cable, and Dish and DirecTV for satellite.
 - **Layout:** the grid's rectangle is `[0,252,720,484]`, with a 24-line header and 47-line cells.
 - **Cells:** dark navy, purple for movies and PPV, green for sports, blue for family. The text is
   white with a dark shadow, centred in the cell.
-- **Channel boxes:** DIN, on light steel blue.
+- **Channel boxes:** the number over the call letters, on light steel blue. The box keeps its size at
+  the top of a taller row.
 - **Cell text:** title, rating, "(8:15 pm)" for off-the-half-hour starts, then year, actors, HD, CC
   and running time.
-- **Weather:** the satellite weather scene, "Today" plus "3-Day Forecast" with the *_sponsor icons.
+- **Weather:** "Today" and "3-Day Forecast", with the `*_hybrid` icons and temperatures.
+- **Checked on air:** the clock with seconds, the channel boxes, the header titles and the weather
+  follow a recording of the cable version (Tampa, May 2004).
 - **Header:** set `"blueHeader": "nownext"` for the satellite header. Its bar has "Now / Next /
   Later" in place of times, and the clock reads "4:05 ET". The remote page has the same switch
   under Theme.
 - **Font:** Humanist 521 BT Bold, the blue packages' own font (`assets/fonts/humanist521-bold.otf`).
 - **Headers:** "You're watching", the summary tabs and weather sit on
   `hgnd_tab_header_timebox_full_sl`, the same bar as the time slots without the half-hour dividers.
-- **Logo:** the station-break logo is the TV Guide Network panel unless you upload your own.
+- **Logo:** the station-break logo is the TV Guide Network panel unless you choose another.
+- **Extra scenes from the satellite packages:** what's coming up on one channel, the sponsored
+  group, an events panel, the website promo and Programación en Español.
 
 `yellow` is TV Guide Channel's "yellow grid" from about 1999-2001, from the Hollywood build in
 `packagesetup15.exe`. It has:
@@ -243,8 +289,9 @@ blue packages in the guide database: PCTV for cable, and Dish and DirecTV for sa
 Its look comes from the "Gold" package in the guide database of the SWO ("software only")
 distribution, from late 2026:
 - **The grid's rectangle:** `[0,252,720,484]`.
-- **Fonts:** Humanist 777 Bold 22 with letter-spacing 1 for listings; Zurich Bold Condensed 20 for
-  the clock; Humanist 19 for the bars.
+- **Fonts:** Humanist 777 Bold 22 with letter-spacing 1 for listings and the header's times (19 is
+  stored for those, 22 is what went out on air); Zurich Bold Condensed 20 for the clock; Humanist 19
+  for the other bars.
 - **Colours:** black text with a gold (180,138,61) 2-pixel shadow on yellow, and white text with
   dark red, green or purple shadows on movies, sports and PPV.
 - **Channel box:** the number over the call letters in Zurich Condensed 17.
@@ -257,7 +304,7 @@ distribution, from late 2026:
 The art is from `packagesetup15.exe`.
 
 What it shows:
-- Summaries: movies, sports, premium movies, pay-per-view and HOT List.
+- Summaries: movies, sports, premium movies, pay-per-view, HOT List and what's coming up on one channel.
 - The weather uses its two-box weather cell and big/little icons.
 - The station break ends on its TV Guide Channel logo panel.
 - With the shipped default banner text it says "You're watching TV Guide Channel".
@@ -318,7 +365,7 @@ number of seconds. Page mode ignores them; it uses `pageSeconds`.
 
 Defaults follow the database: header-change holds for `movies`, `specials`, `kids`, `ondemand`,
 `group` and the four spotlight banners; full-set holds for `movies`, `specials`, `kids` and the
-spotlight banners. List a scene with `false` to stop its hold, or with seconds to add one.
+spotlight banners (`moviePicks` holds like them). List a scene with `false` to stop its hold, or with seconds to add one.
 
 ## Row heights
 
@@ -329,7 +376,8 @@ spotlight banners. List a scene with `false` to stop its hold, or with seconds t
 `height` sets every listing row (default 48 in silver, 36 in black); `channels` sets individual
 channels by call letters, number or XMLTV id. Program text uses as many lines as fit; rows under 44
 in silver show "HBO 17" on one line. Expanded movie and sports rows can still grow taller than the
-height you set. In page mode a page holds as many rows of your height as fit.
+height you set. In a taller row the channel box keeps its normal size at the top, as in the original
+(except in the plain black grid, whose box fills the row). In page mode a page holds as many rows of your height as fit.
 
 ## Turning scenes off
 
@@ -352,32 +400,49 @@ need settings simply don't appear until you set them up.
 
 | Scene (`summaries.show` key) | Original scene | Shows |
 |---|---|---|
-| `movies` | Condensed Movie Summary | movies in the next 2 hours, time and channel in pink |
-| `sports` | Digital Sports Summary | sports in the next 6 hours, each under its own "ESPN 26 at 8:00p" tab |
+| `movies` | Condensed Movie Summary | movies coming up, time and channel in pink; pay-per-view ones say PPV |
+| `sports` | Digital Sports Summary | sports coming up, each under its own "ESPN 26 at 8:00p" tab |
 | `kids` | Digital Kids Summary | Children/Kids/Family, with age badges |
-| `hotlist` | Source Summary | new episodes in the next 3 hours, "Here's what's hot on TV tonight" |
+| `hotlist` | Source Summary (silver) | new episodes in channel order, "Here's what's hot on TV tonight" |
 | `plex` | Digital Plex Summary | movies on premium channels (HBO, Cinemax, Showtime, Starz, Encore, TMC, Epix, MGM...) |
 | `ppv` | Digital PPV Summary | Pay-Per-View movies (category, or a channel name with PPV) |
 | `specials` | Condensed SBE Summary | programmes in the "Special" category |
 | `hdtv` | HDTV Summary | programmes marked HD (not in the default list) |
-| `hotlistBanner` | Hotlist Banner | the next new episode, on the HOT List banner |
-| `familyBanner` | FamilyFaves Banner | the next kids/family programme, with an age-group background |
-| `sportsBanner` | SportsStop Banner | the next sports event, with a background for its sport |
-| `tvguideBanner` | TVGuide Banner | what's on `tvguideChannel`, with that show's logo art when it is a TV Guide Network show |
+| `source` | Source Summary (yellow, blue) | "TBS on channel 13": what's coming up on one of your `source` channels, a different one each time. Blue lists each show's next three showings |
+| `hotlistBanner` | Hotlist Banner | the HOT List title picture, then a banner for each new episode |
+| `familyBanner` | FamilyFaves Banner | its title picture, then kids/family programmes with age-group backgrounds |
+| `moviePicks` | MoviePicks Banner | "How does it rate? Check our MovieScore", then movies with their star ratings from viewers, critics and TV Guide. Needs `star-rating` in the listings |
+| `sportsBanner` | SportsStop Banner | its title picture, then sports events that name the teams or event, with a background for each sport |
+| `tvguideBanner` | TVGuide Banner | what's on `tvguideChannel`, with that show's logo art when it is a TV Guide Network show. Only while the show has a description and ten minutes or more to run |
 | `ondemand` | Movie Summary | your `onDemand` titles, up to six |
 | `group` | SponsoredGroup Summary | the next three airings of `group.show` |
 | `events` | Banner Summary | an Olympics-style events panel from `events` |
 | `promo` | SBE Promo | "Visit us online at www.tvgn.tv" with a promo graphic |
 | `espanol` | Espanol Prevue Grid | your `espanol.channels` under "Programación en Español" |
 
-The black theme has only `movies`, the one summary its Gold package defined. Each summary lists at
-most 5 programmes, as the original's schedule allowed.
+The black theme has only `movies`, the one summary its Gold package defined (`"blackStyle": "genre"`
+adds `group` and `promo`).
+
+How programmes are picked follows the original's stored procedures and settings:
+- **How far ahead:** a summary looks an hour ahead, then 90 minutes, then two hours, and stops at the
+  first window with something in it. `movies` goes on to 2 1/2 hours, until it has five. `hotlist` and
+  `source` look four hours ahead, the banners two, the Sports Stop banner six, and `specials` a day,
+  then a week or more (the guide keeps two days of listings in memory, so that is the limit).
+- **How many:** at most five, each title once. When more would fit the time, the ones shown longest ago
+  go first, so a long list takes turns.
+- **Left out:** programmes rated X or Adult.
+
+`lookahead` sets your own window in minutes, for example `{ "sports": 360 }`. `banners` sets how many
+programmes a banner scene shows, 1 to 5.
 
 ```json
 "summaries": {
-  "show": ["movies", "hotlistBanner", "sports", "familyBanner", "kids", "sportsBanner", "hotlist", "plex",
-           "tvguideBanner", "ppv", "specials", "ondemand", "group", "events", "promo", "espanol"],
+  "show": ["movies", "hotlistBanner", "sports", "familyBanner", "kids", "moviePicks", "sportsBanner", "hotlist", "plex",
+           "tvguideBanner", "ppv", "source", "specials", "ondemand", "group", "events", "promo", "espanol"],
   "perPass": 1,
+  "banners": 5,
+  "lookahead": { "sports": 360 },
+  "source": ["TBS", "USA", "HBO"],
   "titles": { "movies": "Movies Tonight" },
   "premium": "^(hbo|max|sho|starz)",
   "tvguideChannel": "TVGN",
@@ -391,9 +456,9 @@ most 5 programmes, as the original's schedule allowed.
 }
 ```
 
-- `titles` replaces any tab title. The original titles came from procedures that weren't in the
-  database, so the defaults (Movie Picks, Sports Stop, Family Faves...) come from the guide's banner
-  artwork, except HOT List, FAMILY FAVES, SPORTS STOP and the promo line, which are stored as-is.
+- `titles` replaces any tab title. The defaults are the ones stored in the original's settings, such as
+  "Movies Coming Up on Digital Cable" and "Summary of Digital PPV". Only "Specials" and "Movie Picks"
+  are ours.
 - `premium` is a regular expression for the premium channels' call letters.
 - `events.logo` can be `olymp_nbc.png`, `olymp_usa.png`, `olymp_msnbc.png`, `olymp_cnbc.png`,
   `olymp_bravo.png`, `olymp_telemundo.png` or `olymp_hd.png`; the panel disappears after `until`.
@@ -448,7 +513,8 @@ out until it can.
 ## Station break
 
 After the last channel (and any summary or banner, and the weather) the grid scrolls through: the `footer` line, the red banner, the logo, the
-time slots again and the date (the black theme has no logo panel). As in the 2009 captures, each red bar pushes the header's red part up
+time slots again and the date (the black theme has a logo panel only for Pop, a cable company or an
+uploaded logo, and its `footer` line comes after the banner). As in the 2009 captures, each red bar pushes the header's red part up
 as it arrives and then becomes the header; the clock box stays put.
 
 ## Settings (`config.json`, restart to apply)
@@ -456,6 +522,7 @@ as it arrives and then becomes the header; the clock box stays put.
 | Key | Values |
 |---|---|
 | `theme` | `silver` (TV Guide Network/Pop grid under a 720x240 video), `black` (the 2010 TV Guide Network "Gold" look: a two-row black strip under a 720x366 video), `yellow` (TV Guide Channel's yellow grid) or `blue` (TV Guide Channel's blue grid, about 2004-2007) |
+| `blackStyle` | black theme only: `gold` (plain cells) or `genre` (purple movies, green sports, 48-line rows) |
 | `blueHeader` | blue theme only: `times` (cable: times and local clock) or `nownext` (Dish/DirecTV: Now / Next / Later, clock in ET) |
 | `aspect` | `native` (720x480 pixel for pixel) or `tv` (squeezed to 640x480, as on an SD set) |
 | `video.url` | `udp://`, `rtp://`, `http(s)://` MPEG-TS, or an `http(s)://…m3u8` HLS playlist; `""` turns video off |
@@ -468,9 +535,11 @@ as it arrives and then becomes the header; the clock box stays put.
 | `tulsa` | `{ "lines": 1, "fields": 3 }`: the step for `scrollMode` `tulsa` |
 | `pageSeconds` | how long each page stays up |
 | `remote` | the web page, see Remote control |
-| `logo` | `network` (TV Guide Network banner), `pop`, `custom` (the image uploaded from the remote page, `logoFile`) or `none`; change `message` to match |
+| `logo` | `network` (TV Guide Network banner), `pop`, `cable` (a cable company's panel, see `cableCompany`), `custom` (the image uploaded from the remote page, `logoFile`) or `none`; change `message` to match |
+| `cableCompany` | which panel `"logo": "cable"` shows: an id from `lib/cobrands.js`, such as `comcast`, `cox` or `brighthouse`. The panels are TV Guide Network's own from 2008, with the company's logo beside the network's |
+| `specialCells` | `auto` (default), `off`, or `christmas`, `halloween`, `oscar`, `finale` or `shark` to have that one all year. See Special cells |
 | `message` | text of the red "You're watching" banner in the station break; `""` leaves it out |
-| `footer` | grey line just before the banner (the original showed a copyright notice there); `""` leaves it out |
+| `footer` | grey line just before the banner. `@year` becomes the year, so the original's stored line is `"Copyright © @year  Pop Media Networks, LLC"`; `""` leaves it out |
 
 To preview another date (for an old listings file):
 
@@ -481,13 +550,55 @@ To preview another date (for an old listings file):
 
 Channel: `display-name`, `lcn`. Programme: `start`, `stop`, `title`, `sub-title` (sports),
 `desc`, `date`, `category`, `credits/actor`, `rating/value` (letters such as `TV-14 LV` get a second badge),
-`new`, `subtitles` (CC badge), `video/quality` (HD badge).
+`new`, `subtitles` (CC badge), `video/quality` (HD badge), `star-rating` (Movie Picks).
+
+- A second, shorter `title` in the same language is the short title. Half-hour cells use it, and so do
+  banners when the full title is over 32 characters.
+- `star-rating` values such as `3/4` or `7/10` become whole stars out of four. A `system` that names TV
+  Guide counts as TV Guide's rating, one that names viewers, users, IMDb or TMDb as viewers', and
+  anything else as critics'.
 
 - Category picks the cell color: Movie/Film purple, Sports green, Children/Kids/Family blue,
   PPV purple, anything else grey.
 - A time with no zone offset is read as UTC, per the XMLTV spec.
 
+## How the text is drawn
+
+The original drew its text with Windows GDI: letters fitted to whole pixels, whole-pixel spacing, a
+hard two-pixel shadow, then a slight vertical blur against interlace flicker. A browser fits letters
+differently, so `assets/fonts/screen` holds each typeface already fitted at each size the guide uses
+(families such as `'DIN Bold 19'` in `renderer/fonts.css`). To use another size, add it to `SIZES` in
+`scripts/make-screen-fonts.py` and run the script; it needs Python with `freetype-py` and `fonttools`.
+
+The gaps between title, rating, year and actors follow the stored templates. Silver was checked
+against the Tulsa card's own output, yellow against on-air captures and black against stills of Pop
+in January and April 2016, and blue against stills of a recording from May 2004. Blue's call letters
+were in Windows' Arial Bold, which can't be shipped: Liberation Sans Bold, made to the same widths,
+stands in for it.
+
+## Special cells
+
+In silver and blue, some programmes get a cell of their own, as TV Guide Network did from 2007 to
+2010 (`lib/occasions.js`):
+
+| Cells | When | Which programmes |
+|---|---|---|
+| `christmas`: snow | December | the 757 programmes the original marked in 2007 and 2008, and any with a holiday word in the title, episode or category |
+| `halloween`: cobwebs | October 17-31 | the 901 marked programmes, and any with words such as "haunted", or in the category horror |
+| `oscar`: gold | February 1 to March 8 | the 216 marked Oscar winners, and Academy Awards shows |
+| `finale`: flames | April 16 to May 25 | the marked finales, and any called a season or series finale |
+| `shark`: a fin | July and August | anything with "shark" in the title. The art was in the files but no rule for it, so this one is ours |
+| a picture of the show | always | 20 promoted shows, such as "Idol Tonight" and "The Closer", when they fill one or two half hours |
+
+The lists, dates and rule come from the original's database (`cel_gridcell_*`, `usp_gridcell_update`);
+the word matching is added so that today's listings get the cells too. `specialCells` turns them off
+or keeps one all year, and the remote page has the same choice under Theme.
+
 ## Not reproduced
 
-The summary pages (movie, sports, pay-per-view picks), weather, and the other graphics around the video.
+- The graphics around the video: ad bars, lower thirds, mortises and the ticker.
+- Pay-per-view order numbers, event codes and prices, which XMLTV has no fields for.
+- The original layout of the Movie Picks banner. Its art and its rules are in the files, but no copy of
+  the scene is, so the text sits where the HOT List banner has it and the star strips go under it.
+
 Scroll speed is measured from the reference video: the database's speed setting has no stated unit.

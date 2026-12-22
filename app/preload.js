@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld('guide', {
   onVideo: (fn) => ipcRenderer.on('video', (_event, msg) => fn(msg)),
   getWeather: () => ipcRenderer.invoke('weather-get'),
   onWeather: (fn) => ipcRenderer.on('weather', (_event, summary) => fn(summary)),
+  report: (counts) => ipcRenderer.send('heartbeat', counts),
   onChange: (fn) => ipcRenderer.on('xmltv-changed', () => fn()),
 });

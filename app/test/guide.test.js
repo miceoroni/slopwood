@@ -6,6 +6,8 @@ const os = require('os');
 const path = require('path');
 const L = require('../lib/layout');
 const X = require('../lib/xmltv');
+const { createStats } = require('../lib/stats');
+const { statsPage, logPage, memoryCsv, reportXml } = require('../lib/stats-page');
 
 const at = (h, m) => new Date(2026, 11, 12, h, m).getTime();
 const p = (start, stop, extra = {}) => ({ start, stop, title: 'T', categories: [], actors: [], ...extra });
@@ -174,7 +176,7 @@ test('summaries: entries in the window, soonest first, at most five', () => {
   const channels = [
     { id: 'a', name: 'HBO', number: '17', programmes: [mk('Movie A', at(20, 30), ['Movie']), mk('Late', at(23, 30), ['Movie'])] },
     { id: 'b', name: 'TBS', number: '13', programmes: [mk('Movie B', at(20, 30), ['Movie'], { year: '2016', actors: ['X Y'] }), mk('Earlier', at(19, 30), ['Movie'])] },
-    { id: 'c', name: 'ESPN', number: '26', programmes: [mk('Game', at(23, 0), ['Sports'], { subTitle: 'A at B' })] },
+    { id: 'c', name: 'ESPN', number: '26', programmes: [mk('Game', at(21, 0), ['Sports'], { subTitle: 'A at B' })] },
     { id: 'd', name: 'DISNEY', number: '28', programmes: [mk('Cartoon', at(20, 0), ['Children'], { rating: 'TV-Y' })] },
   ];
   const movies = L.summaryEntries('movies', channels, t0);
@@ -183,7 +185,81 @@ test('summaries: entries in the window, soonest first, at most five', () => {
   assert.equal(L.kidsAge(channels[3].programmes[0]), 'pre');
   const text = L.summaryText('movies', movies[0]);
   assert.equal(text[0], '"Movie B"');
-  assert.deepEqual(text[text.length - 1], { color: '#FFB7FF', text: '8:30p TBS Ch.13' });
+  assert.deepEqual(text.slice(-3), [' 8:30p', ' TBS', ' Ch.13'].map((t) => ({ color: '#FFB7FF', text: t })));
+});
+
+test('summaries: windows widen until there is enough, titles once, least recently shown first', () => {
+  const t0 = at(20, 0);
+  const mk = (title, start, cats, extra = {}) => p(start, start + 3600000, { title, categories: cats, ...extra });
+  const names = (list) => list.map((e) => e.programme.title);
+  const one = (programmes, extra = {}) => ({ id: 'x', name: 'TBS', number: '13', programmes, ...extra });
+  // sports: an hour first, two at most; one entry is enough
+  const sports = [one([mk('Early', at(20, 30), ['Sports']), mk('Next', at(21, 15), ['Sports'])])];
+  assert.deepEqual(names(L.summaryEntries('sports', sports, t0)), ['Early']);
+  assert.deepEqual(names(L.summaryEntries('sports', [one([mk('Next', at(21, 15), ['Sports'])])], t0)), ['Next']);
+  assert.deepEqual(L.summaryEntries('sports', [one([mk('Later', at(22, 15), ['Sports'])])], t0), []);
+  assert.deepEqual(names(L.summaryEntries('sports', [one([mk('Later', at(22, 15), ['Sports'])])], t0, 5, { lookahead: { sports: 180 } })), ['Later']);
+  // movies keep widening for a full set, list a title once and leave adult titles out
+  const movies = [one([mk('A', at(20, 0), ['Movie']), mk('B', at(20, 45), ['Movie']), mk('A', at(22, 0), ['Movie']), mk('X', at(20, 0), ['Movie'], { rating: 'X' })])];
+  assert.deepEqual(names(L.summaryEntries('movies', movies, t0)), ['A', 'B']);
+  const lastShown = new Map([['a', 1]]);
+  assert.deepEqual(names(L.summaryEntries('movies', movies, t0, 1, { lastShown })), ['B']);
+  lastShown.set('b', 2);
+  assert.deepEqual(names(L.summaryEntries('movies', movies, t0, 1, { lastShown })), ['A']);
+  // pay-per-view movies go by "PPV" in the movies summary
+  const [e] = L.summaryEntries('movies', [one([mk('Show', at(20, 0), ['PPV', 'Movie'])], { name: 'IND1', number: '100' })], t0);
+  assert.deepEqual(L.summaryText('movies', e).slice(-3).map((x) => x.text), [' 8:00p', ' PPV', ' Ch.100']);
+});
+
+test('source summary: one channel, each title once with its next showings', () => {
+  const mk = (title, h, extra = {}) => p(at(h, 0), at(h + 1, 0), { title, ...extra });
+  const channels = [{ id: 'a', name: 'TNT', number: '9', programmes: [mk('One', 10, { desc: 'First.' }), mk('Two', 11), mk('One', 12), mk('One', 13), mk('One', 16), mk('Late', 15)] }];
+  const list = L.sourceEntries(channels, 'tnt', at(10, 0));
+  assert.deepEqual(list.map((e) => [e.programme.title, e.times.length]), [['One', 3], ['Two', 1]]);
+  assert.deepEqual(L.summaryText('source', list[0]), ['One', ' First.', { color: '#FAE94B', text: ' Showing at 10:00\u00a0AM, 12:00\u00a0PM, 1:00\u00a0PM' }]);
+  assert.deepEqual(L.summaryText('sourceGold', list[1]).slice(0, 2), [{ color: '#FAE94B', text: '11:00 AM' }, ' Two']);
+  assert.deepEqual(L.sourceEntries(channels, 'nope', at(10, 0)), []);
+});
+
+test('banners: rated movies, sports with teams, and the TV Guide show while it lasts', async () => {
+  assert.deepEqual(['3/4', '3.5/5', '9/10', '0/4', '4 stars', '1/0'].map(X.starsOutOfFour), [3, 3, 4, 0, null, null]);
+  assert.deepEqual(['TV Guide', 'IMDb', 'viewers', 'Rotten Tomatoes', ''].map(X.starSystem), ['tvg', 'v', 'v', 'c', 'c']);
+  const file = path.join(os.tmpdir(), `guide-stars-${process.pid}.xml`);
+  fs.writeFileSync(file, `<tv><channel id="a"><display-name>SHO</display-name><lcn>5</lcn></channel>
+    <programme channel="a" start="20261212200000 +0000" stop="20261212220000 +0000"><title lang="en">The Long Way Back Home</title><title lang="en">Long Way</title><title lang="es">Largo</title>
+    <category>Movie</category><rating><value>PG</value></rating><star-rating system="TV Guide"><value>3/4</value></star-rating><star-rating><value>5/10</value></star-rating></programme></tv>`);
+  const channels = await X.parseXmltv(file, 0, Infinity);
+  fs.unlinkSync(file);
+  const m = channels[0].programmes[0];
+  assert.deepEqual([m.title, m.shortTitle, m.rating, m.stars], ['The Long Way Back Home', 'Long Way', 'PG', { tvg: 3, c: 2 }]);
+  assert.equal(L.cellText({ programme: m, span: 1 })[0], '"Long Way"');
+  assert.equal(L.cellText({ programme: m, span: 2 })[0], '"The Long Way Back Home"');
+  const [e] = L.summaryEntries('moviePicks', channels, m.start);
+  assert.deepEqual(L.bannerText('moviepicks', e).slice(-3), [{ br: true }, { badge: 'grd_mp_rating_c2.png' }, { badge: 'grd_mp_rating_tvg3.png' }]);
+  const game = (extra) => [{ id: 'e', name: 'ESPN', number: '26', programmes: [p(at(20, 0), at(22, 0), { categories: ['Sports'], ...extra })] }];
+  assert.equal(L.summaryEntries('sportsBanner', game({}), at(20, 0)).length, 0);
+  assert.equal(L.summaryEntries('sportsBanner', game({ subTitle: 'A at B' }), at(20, 0)).length, 1);
+  const tvgn = game({ desc: 'Stars.' });
+  assert.ok(L.bannerShow(tvgn, 'ESPN', at(21, 50)));
+  assert.equal(L.bannerShow(tvgn, 'ESPN', at(21, 51)), null);
+  assert.equal(L.bannerShow(game({}), 'ESPN', at(20, 0)), null);
+});
+
+test('black genre style: its art and the banner headers are in assets', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'themes.js'), 'utf8');
+  const THEMES = new Function('Layout', `${src}; return THEMES;`)(L);
+  const B = THEMES.black.genre;
+  const I = B.images;
+  const want = [I.channel, I.left, I.right, I.dateline, I.footer, 'grd_mp_bkg.png', ...['hl', 'ff', 'mp', 'sps'].map((k) => `grd_${k}_hdr_banner.png`)];
+  for (const g of ['', 'movies', 'ppv', 'sports', 'family']) for (let s = 1; s <= 3; s++) want.push(I.cell(B.cellGenre(g), s, 2, false));
+  for (const k of B.expandKinds) for (let l = 2; l <= 6; l++) want.push(I.cell(k, 3, l, true));
+  for (let l = 1; l <= B.messageHeights.length; l++) want.push(I.message(l));
+  for (const k of ['tvg', 'v', 'c']) for (let n = 0; n <= 4; n++) want.push(`grd_mp_rating_${k}${n}.png`);
+  assert.deepEqual([...new Set(want)].filter((f) => !fs.existsSync(path.join(__dirname, '..', 'assets', 'images', f))), []);
+  const R = require('../lib/remote');
+  assert.deepEqual(R.validateSettings({ blackStyle: 'genre' }).patch, { blackStyle: 'genre' });
+  assert.match(R.validateSettings({ blackStyle: 'pink' }).error, /blackStyle/);
+  assert.equal(R.mergeSettings({ theme: 'black' }, { blackStyle: 'genre' }).blackStyle, 'genre');
 });
 
 test('more scenes: premium movies, specials, banners and show airings', () => {
@@ -202,7 +278,122 @@ test('more scenes: premium movies, specials, banners and show airings', () => {
   assert.equal(L.onChannel(channels, '13', at(21, 15)).programme.title, 'Cable Movie'); // still on
   assert.equal(L.onChannel(channels, 'tbs', at(21, 45)).programme.title, 'Gala');
   const b = L.bannerText('sports', { channel: channels[2], programme: channels[2].programmes[0] });
-  assert.deepEqual(b.slice(0, 2), [{ big: true, color: '#3F9520', text: '8:00p ESPN' }, { big: true, text: 'NBA Basketball' }]);
+  assert.deepEqual(b.slice(0, 3), [{ big: true, color: '#3F9520', text: '8:00p' }, { big: true, color: '#3F9520', text: ' ESPN' }, { big: true, text: ' NBA Basketball' }]);
+});
+
+test('silver cell text: each field keeps the leading space its template stores', () => {
+  const start = at(20, 15);
+  const movie = p(start, start + 7200000, { title: 'Crossing', rating: 'TV-14 DL', year: '2000', actors: ['A B', 'C D'], desc: 'Couriers.', categories: ['Movie'] });
+  const badges = [{ badge: 'rating_white_tv-14.png' }, { badge: 'rating_white_dl.png' }];
+  assert.deepEqual(L.cellText({ programme: movie, span: 1 }), ['"Crossing"', ...badges, '(8:15p)', ' (2000)', ' A B,', ' C D.', ' (2:00)']);
+  assert.deepEqual(L.cellText({ programme: movie, span: L.SLOTS }), ['"Crossing"', ...badges, '(8:15p)', ' (2000)', 'A B,', ' C D.', ' Couriers.', ' (2:00)']);
+  const game = p(at(20, 0), at(22, 0), { title: 'Tennis', subTitle: 'A at B', categories: ['Sports'] });
+  assert.deepEqual(L.cellText({ programme: game, span: 1 }), ['Tennis', ': A at B']);
+});
+
+test('screen fonts: every family the styles use exists, and only at the size it was cut for', () => {
+  const dir = path.join(__dirname, '..', 'renderer');
+  const cut = new Map([...fs.readFileSync(path.join(dir, 'fonts.css'), 'utf8').matchAll(/font-family: '([^']+)'; src: url\('([^']+)'\)/g)].map((m) => [m[1], m[2]]));
+  for (const file of cut.values()) assert.ok(fs.existsSync(path.join(dir, file)), file);
+  const css = fs.readFileSync(path.join(dir, 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const used = new Set();
+  for (const [rule] of css.matchAll(/[^{}]+\{[^{}]*\}/g)) {
+    const size = (rule.match(/font(?:-size)?: (\d+)px/) || [])[1];
+    for (const [, family, px] of rule.matchAll(/'([A-Z][\w ]+ (\d+))'/g)) {
+      used.add(family);
+      assert.ok(cut.has(family), `${family} is not in fonts.css`);
+      if (size) assert.equal(size, px, rule.trim());
+    }
+    assert.ok(!size || /'[A-Z][\w ]+ \d+'/.test(rule), `a size without its font: ${rule.trim()}`);
+    assert.ok(!/None|undefined/.test(rule), rule.trim());
+  }
+  assert.deepEqual([...cut.keys()].filter((f) => !used.has(f)), []);
+});
+
+test('special cells: in season, by the original lists or a seasonal word, with their art', () => {
+  const O = require('../lib/occasions');
+  const on = (month, day, extra) => p(new Date(2026, month - 1, day, 20).getTime(), new Date(2026, month - 1, day, 21).getTime(), extra);
+  assert.deepEqual(O.special(on(12, 22, { title: 'Miracle on 34th Street' })), { season: 'christmas' });
+  assert.deepEqual(O.special(on(12, 22, { title: '30 Rock', subTitle: 'Christmas Special' })), { season: 'christmas' });
+  assert.equal(O.special(on(12, 22, { title: '30 Rock', subTitle: 'Pilot' })), null);
+  assert.equal(O.special(on(12, 22, { title: 'Today' })), null, 'marked by episode number only');
+  assert.equal(O.special(on(1, 1, { title: 'Home Alone' })), null);
+  assert.deepEqual(O.special(on(6, 1, { title: 'Home Alone' }), 'christmas'), { season: 'christmas' });
+  assert.equal(O.special(on(12, 22, { title: 'Home Alone' }), 'off'), null);
+  assert.deepEqual(O.special(on(10, 31, { title: 'New Film', categories: ['Movie', 'Horror'] })), { season: 'halloween' });
+  assert.deepEqual(O.special(on(2, 10, { title: 'Casablanca' })), { season: 'oscar' });
+  assert.deepEqual(O.special(on(6, 1, { title: "America's Next Producer" })), { picture: 'next-producer' });
+  const art = path.join(__dirname, '..', 'assets', 'images', 'cells');
+  for (const s of O.SEASONS) for (const w of [1, 2, 3]) assert.ok(fs.existsSync(path.join(art, `${s}_${w}x2.png`)), `${s} ${w}`);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'lib', 'occasions.js'), 'utf8');
+  for (const [, pic] of source.matchAll(/: '([a-z-]+)',/g)) {
+    for (const w of [1, 2]) assert.ok(fs.existsSync(path.join(art, `${pic}_${w}x2.png`)), pic);
+  }
+});
+
+test('cable company logos: a panel for every company, and only known ones are accepted', () => {
+  const R = require('../lib/remote');
+  const companies = require('../lib/cobrands');
+  const files = fs.readdirSync(path.join(__dirname, '..', 'assets', 'images', 'cobrand')).map((f) => f.replace('.webp', ''));
+  assert.deepEqual(files.sort(), Object.keys(companies).sort());
+  assert.deepEqual(R.validateSettings({ logo: 'cable', cableCompany: 'cox', specialCells: 'halloween' }).patch,
+    { logo: 'cable', cableCompany: 'cox', specialCells: 'halloween' });
+  assert.match(R.validateSettings({ cableCompany: '../x' }).error, /cableCompany/);
+  assert.match(R.validateSettings({ specialCells: 'easter' }).error, /specialCells/);
+});
+
+test('statistics: grid pulls follow the original procedure, and its events are logged', () => {
+  let t = Date.parse('2026-12-22T20:05:00Z');
+  const stats = createStats({ now: () => t, memory: () => 1000, statfs: () => ({ bavail: 3, bfree: 4, blocks: 10, bsize: 1024 ** 3 }) });
+  const show = { start: t - 60000, stop: t + 60 * 60000 };
+  stats.loaded([{ programmes: [show] }]);
+  assert.deepStrictEqual(stats.snapshot().pulls.map((p) => [p.code, p.rows, p.err]), [[4199, 1, 0]]);
+  assert.strictEqual(stats.snapshot().events.length, 0); // a good pull after a good one is not an event
+  t += 3 * 3600000;
+  stats.gridPull();
+  t += 30 * 60000;
+  stats.gridPull(); // inside the hour: in the pull log only
+  t += 31 * 60000;
+  stats.gridPull();
+  stats.loaded([{ programmes: [{ start: t, stop: t + 1 }, { start: t, stop: t + 60000 }] }]);
+  const s = stats.snapshot();
+  assert.deepStrictEqual(s.pulls.map((p) => [p.code, p.err]).reverse(), [[4199, 0], [8506, 1], [8507, 1], [8507, 2], [8512, 0]]);
+  assert.deepStrictEqual(s.events.map((e) => [e.code, e.type]).reverse(), [[8506, 'Error'], [8507, 'Error'], [8512, 'Information']]);
+  assert.strictEqual(s.events[0].message, 'The LegacyProgramListing query returned 2 rows.');
+  t += 25 * 3600000;
+  stats.gridPull();
+  assert.strictEqual(stats.snapshot().pulls.length, 1); // kept for 24 hours
+});
+
+test('statistics: health reports, heartbeat, video and what was shown', () => {
+  let t = Date.parse('2026-12-22T20:05:00Z');
+  let kb = 1000;
+  const stats = createStats({ now: () => t, memory: () => kb, statfs: () => ({ bavail: 3, bfree: 4, blocks: 10, bsize: 1024 ** 3 }) });
+  const health = (source) => stats.health().find((r) => r.source.startsWith(source));
+  assert.deepStrictEqual(health('DriveSpace').data.map((d) => [d.name, d.value, d.units]), [['Free', '3.00', 'GBytes'], ['Used', '6.00', 'GBytes']]);
+  assert.strictEqual(health('Heartbeat').errors[0].text, 'No heartbeat has been received');
+  stats.heartbeat({ passes: 1, channels: 40, scenes: { movies: 2, '<b>': 1, __proto__: 3 } });
+  stats.heartbeat({ channels: -5, scenes: { movies: 1 } });
+  assert.deepStrictEqual(stats.snapshot().shown, { passes: 1, channels: 40, messages: 0, scenes: { movies: { count: 3, last: t } } });
+  t += 31000;
+  stats.checkHeartbeat();
+  stats.checkHeartbeat(); // once for each silence
+  assert.strictEqual(health('Heartbeat').data[0].value, '31.0');
+  stats.sampleMemory(); kb = 3000; stats.sampleMemory(); stats.logMemory();
+  const address = 'http://me:secret@tv.example/live.m3u8?token=abc';
+  stats.videoMessage({ type: 'init', data: Buffer.alloc(10) }, address);
+  stats.videoMessage({ type: 'error', message: `bad "${address}"` }, address);
+  stats.received({ ok: false, source: address, error: 'HTTP 500' });
+  stats.received({ ok: false, source: 'upload', error: 'the file has no channels' });
+  const s = stats.snapshot();
+  assert.deepStrictEqual(s.events.map((e) => e.code), [4150, 12342, 8206, 8308, 4169, 8277]);
+  assert.deepStrictEqual(s.events[4].values.map((v) => v.value), ['3000K', '2000K', '3000K']);
+  assert.ok(!/secret|token/.test(JSON.stringify(s)));
+  s.events[0].message = '<script>'; // text from outside is escaped
+  for (const page of [statsPage(s), logPage(s, 'Error')]) assert.ok(page.includes('&lt;script&gt;') && !page.includes('<script'));
+  assert.ok(!logPage(s, 'Error').includes('Memory usage statistics.'));
+  assert.match(memoryCsv(s), /^Datetime,Pagefile,Avg Pagefile,Peak Pagefile\r\n[\d/]+ [\d:]+,3000,2000,3000\r\n$/);
+  assert.match(reportXml(s), /<datum name="Free" type="System.Double" units="GBytes">3.00<\/datum>/);
 });
 
 test('weather stays off without a location', () => {
@@ -223,7 +414,7 @@ test('yellow theme: every piece of art it asks for is in assets', () => {
     for (let span = 1; span <= 3; span++) want.push(Y.cell(k, span, 2, false));
   }
   for (const k of ['movies', 'ppv']) for (let l = 2; l <= 7; l++) want.push(Y.cell(k, 3, l, true));
-  for (const k of ['movies', 'sports', 'plex', 'ppv', 'hotlist']) for (let l = 1; l <= 7; l++) want.push(Y.summary(k, null, l));
+  for (const k of THEMES.yellow.summaries) for (let l = 1; l <= 7; l++) want.push(Y.summary(k, null, l));
   for (let l = 1; l <= 3; l++) want.push(Y.message(l));
   for (const icon of ['cloudy', 'fog', 'hail', 'mclear', 'mist', 'ncloudy', 'night', 'nmclear', 'nptlycld', 'overcast',
     'ptlycld', 'rain', 'showers', 'sleet', 'snow', 'sunny', 'sunnyanim', 'thndrstr']) want.push(Y.weatherIcon(icon, false), Y.weatherIcon(icon, true));
@@ -411,9 +602,9 @@ test('yellow (Gold) cell text: start time first, movie details, no NEW or HD', (
     desc: 'Three couriers.', cc: true, hd: true, isNew: true, categories: ['Movie'] };
   const parts = L.goldCellText({ programme: movie, span: L.SLOTS });
   assert.equal(parts[0], '(8:15)');
-  assert.equal(parts[1], '"Crossing"');
+  assert.equal(parts[1], ' "Crossing"');
   assert.ok(parts.some((x) => x.badge === 'rating_white_r.png'));
-  assert.ok(parts.includes('(2000)') && parts.includes('A B, C D.') && parts.includes('Three couriers.') && parts.includes('(2:00)'));
+  assert.ok([' (2000)', ' A B,', ' C D.', '  Three couriers.', ' (2:00)'].every((x) => parts.includes(x)));
   assert.ok(!parts.some((x) => x.badge && /new|hdtv/.test(x.badge)));
   const show = { title: 'News', start: at(20, 0), stop: at(20, 30), desc: 'Headlines', categories: ['News'] };
   assert.deepEqual(L.goldCellText({ programme: show, span: 1 }), ['News']);
@@ -427,7 +618,8 @@ test('blue theme: art exists and the cell templates follow the hg packages', () 
     B.dateline, B.footer, B.left, B.right, B.titleBar.file, 'hg_weather_grid.png', ...['purple', 'green', 'red', 'grey'].map(B.tab)];
   for (const k of ['', 'movies', 'sports', 'ppv', 'family']) for (let s = 1; s <= 3; s++) want.push(B.cell(k, s, 2, false));
   for (const k of ['movies', 'sports', 'ppv', 'family']) for (let l = 2; l <= 6; l++) want.push(B.cell(k, 3, l, true));
-  for (const k of THEMES.blue.summaries) for (let l = 1; l <= 6; l++) want.push(B.summary(k, null, l));
+  for (const k of ['movies', 'sports', 'kids', 'hdtv', 'plex', 'ppv', 'ondemand']) for (let l = 1; l <= 6; l++) want.push(B.summary(k, null, l));
+  for (const c of ['', 'Movie', 'Sports']) for (let l = 1; l <= 6; l++) want.push(B.summary('source', { categories: [c] }, l));
   for (let l = 1; l <= 5; l++) want.push(B.message(l));
   for (const i of ['cloudy', 'fog', 'hail', 'mclear', 'mist', 'ncloudy', 'night', 'nmclear', 'nptlycld', 'overcast', 'ptlycld', 'rain',
     'showers', 'sleet', 'snow', 'sunny', 'thndrstr']) want.push(`${i}_sponsor.png`);
@@ -438,9 +630,9 @@ test('blue theme: art exists and the cell templates follow the hg packages', () 
     hd: true, cc: true, isNew: true, categories: ['Movie'] };
   const parts = L.blueCellText({ programme: p, span: 1 });
   assert.equal(parts[0], '"Crossing"');
-  assert.ok(parts.includes('(8:15\u00a0pm)') && parts.includes('(2000)') && parts.includes('A B, C D.') && parts.includes('(2:00)'));
-  assert.ok(!parts.includes('Couriers.'));                                  // the synopsis only when expanded
-  assert.ok(L.blueCellText({ programme: p, span: L.SLOTS }).includes('Couriers.'));
+  assert.ok(['(8:15\u00a0pm)', ' (2000)', ' A B,', ' C D.', ' (2:00)'].every((x) => parts.includes(x)));
+  assert.ok(!parts.includes(' Couriers.'));                                  // the synopsis only when expanded
+  assert.ok(L.blueCellText({ programme: p, span: L.SLOTS }).includes(' Couriers.'));
   assert.ok(!parts.some((x) => x.badge === 'air_type_new.png'));
 });
 

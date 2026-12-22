@@ -2,7 +2,7 @@
 /* global Layout, FieldClock */
 const IMG = '../assets/images/';
 const ROW_HEIGHTS = { 2: 48, 3: 72, 4: 94, 5: 114, 6: 136 }; // the *_expanded_program artwork (silver)
-/* global THEMES */
+/* global THEMES, clockTime, Occasions */
 let T = THEMES.silver;  // the active theme; set from config.theme at start
 let VIEW = 220;         // height of the grid: header plus rows
 let BAR = 24;           // height of the header and of every bar that can take its place
@@ -21,6 +21,8 @@ let pos = 0;      // index in `pass` of the next row to append
 let turn = 0;     // counts passes, to rotate the summaries
 let scrollY = 0;
 let pageAge = 0;
+const lastShown = new Map(); // title -> when a summary last showed it, so summaries take turns
+let shownCount = 0;
 let headerKey = '';   // which bar the header shows (see keyOf)
 let weather = null;   // summary from lib/weather.js, or null when there is none to show
 let fieldClock = null; // steps whole lines when scrollMode is "tulsa", else null
@@ -41,12 +43,12 @@ const PAUSE_DEFAULTS = {
   // hold_hdr_chg: when the scene's tab takes over the header
   headerChange: {
     movies: true, specials: true, kids: true, ondemand: true, group: true,
-    hotlistBanner: true, familyBanner: true, sportsBanner: true, tvguideBanner: true,
+    hotlistBanner: true, familyBanner: true, sportsBanner: true, tvguideBanner: true, moviePicks: true,
   },
   // hold_full_set: when the whole scene has come into view
   fullSet: {
     movies: true, specials: true, kids: true,
-    hotlistBanner: true, familyBanner: true, sportsBanner: true, tvguideBanner: true,
+    hotlistBanner: true, familyBanner: true, sportsBanner: true, tvguideBanner: true, moviePicks: true,
   },
 };
 let P = PAUSE_DEFAULTS;
@@ -68,8 +70,66 @@ const root0 = () => document.documentElement.style;
 // copyright, dateline). The time-slot bar always stays, so the header can hand back to the grid.
 const off = (name) => (config.disable || []).includes(name);
 
-/** The gap the engine leaves between fields: narrower than a space (.tight in style.css). */
-const gap = () => el('span', 'tight', ' ');
+/**
+ * What goes between two fields of a template. The engine puts a sliver of its own (.gap0, narrower
+ * than a space) before every field that follows text, but nothing after a badge; the field's own
+ * leading space comes on top of that. Badges of one rating overlap by 3 pixels, as stored.
+ */
+function joint(before, after, lead) {
+  if (!before || before.br || after.br) return '';
+  if (before.badge) return lead && !after.badge ? ' ' : '';
+  return el('span', `gap${lead}`, ' ');
+}
+const isRating = (part) => /^rating_white_/.test(part.badge || '');
+
+/**
+ * Appends template fields (see Layout.cellText and Layout.summaryText): strings, {badge}, {br},
+ * {text, color, big} and {title, color}. `art` turns a badge's file name into a node, or null.
+ */
+function fillParts(target, parts, art) {
+  let before = null;
+  for (const part of parts) {
+    const text = typeof part === 'string' ? part : part.text || part.title || '';
+    const lead = part.badge ? T.badgeLead || 0 : text.length - text.trimStart().length;
+    let node;
+    if (part.br) node = el('br');
+    else if (part.badge) {
+      node = art(part.badge);
+      if (!node) continue;
+      if (before && isRating(before) && isRating(part)) node.classList.add('letters');
+    } else {
+      node = ink(text.trimStart(), part.title ? 'kidstitle' : part.big ? 'big' : typeof part === 'string' ? '' : 'run');
+      if (part.color) node.style.color = part.color;
+    }
+    target.append(joint(before, part, lead), node);
+    before = part;
+  }
+  return target;
+}
+
+/** A run of text as the engine drew it, through the flicker filter; badges beside it stay sharp. */
+const ink = (text, className = '') => el('span', `ink ${className}`.trim(), text);
+
+// Text that is centred, or whose block is: the original drew it on whole pixels, rounding down
+const CENTRED = '.slot, .title, .ftext, .channel div, .chan, .echan, .tunein, .wxname, .wxtemp';
+const MIDDLED = '.cell .lines, .summary .text, .message .text, .btext > div';
+
+/** Moves centred text that landed between two pixels back to the first one. */
+function settle(node) {
+  const scale = node.offsetWidth ? node.getBoundingClientRect().width / node.offsetWidth : 0;
+  if (!scale) return;
+  const left = (n) => n.getBoundingClientRect().left / scale;
+  const part = (v) => { const f = v - Math.floor(v + 0.02); return f > 0.02 ? f : 0; };
+  const range = document.createRange();
+  const across = node.querySelectorAll(CENTRED);
+  const shifts = [...across].map((n) => { range.selectNodeContents(n); return part(left(range) - left(node)); });
+  // centred text moves by half its indent
+  across.forEach((n, i) => { if (shifts[i]) n.style.textIndent = `${-2 * shifts[i]}px`; });
+  const top = node.getBoundingClientRect().top;
+  const down = node.querySelectorAll(MIDDLED);
+  const drops = [...down].map((n) => part((n.getBoundingClientRect().top - top) / scale));
+  down.forEach((n, i) => { if (drops[i]) { n.style.position = 'relative'; n.style.top = `${-drops[i]}px`; } });
+}
 
 /** Text in a bar that has its own art: wrapped so the flicker filter touches only the text. */
 const barText = (className, text) => {
@@ -95,7 +155,7 @@ function img(file, className) {
 /** A rating/CC badge in the theme's art for this kind of cell; nothing when the theme has none. */
 function badge(file, kind) {
   const art = T.images.badge(file, kind);
-  return art ? img(art) : document.createTextNode('');
+  return art ? img(art) : null;
 }
 const arrow = (side, kind) => (typeof T.images[side] === 'function' ? T.images[side](kind) : T.images[side]);
 
@@ -187,40 +247,34 @@ function cellWeather() {
 }
 
 /**
- * Blue grid weather (the Dish/DirecTV "Weather" scene): hg_weather_grid under the header, 120
- * lines; "Today" and its icon in [73,165]; "3-Day Forecast" and the place, right-aligned, in
- * [166,348]; then each day's name and icon in [349,441], [451,545] and [557,649]. Icons are the
- * *_sponsor set. That scene shows no temperatures; here the current one goes under "Today" and
- * each day's high/low under its icon.
+ * Blue grid weather: hg_weather_grid under the header, 120 lines. As recorded in Tampa in May 2004:
+ * the day over each box, its icon (the *_hybrid set) in the box and the temperature under it, with
+ * "3-Day Forecast" and the place to the left of the three days.
  */
 function blueWeather() {
   const panel = el('div', 'weather blueweather');
   panel.style.backgroundImage = `url('${IMG}hg_weather_grid.png')`;
   if (!weather) return panel;
-  const box = (left, right, name, icon, extra) => {
+  const box = (centre, name, icon, temp) => {
     const b = el('div', 'wxbox');
-    b.style.left = `${left}px`;
-    b.style.width = `${right - left}px`;
+    b.style.left = `${centre - 50}px`;
     b.append(el('div', 'wxname', name));
-    if (icon) b.append(img(`${icon}_sponsor.png`, 'wxicon'));
-    if (extra) b.append(el('div', 'wxtemp', extra));
+    if (icon) b.append(img(`${icon}_hybrid.png`, 'wxicon'));
+    b.append(el('div', 'wxtemp', temp));
     panel.append(b);
   };
-  box(73, 165, 'Today', weather.current.icon, weather.current.temp === null ? '' : String(weather.current.temp));
+  box(121, 'Today', weather.current.icon, String(weather.current.temp ?? ''));
   const where = el('div', 'wxplace');
   where.append(el('div', '', '3-Day Forecast'), el('div', '', weather.city || ''));
   panel.append(where);
   const hiLo = (d) => (d.high !== null && d.low !== null ? `${d.high}/${d.low}` : String(d.high ?? d.low ?? ''));
-  [[349, 441], [451, 545], [557, 649]].forEach(([l, rr], i) => {
-    const d = weather.days[i];
-    if (d) box(l, rr, d.name, d.icon, hiLo(d));
-  });
+  weather.days.slice(0, 3).forEach((d, i) => box([396, 498, 603][i], d.name, d.icon, hiLo(d)));
   return panel;
 }
 
 /** A summary's header: its title (or, for sports, the channel and time) on a coloured tab. */
 function tabBar(item) {
-  const bar = el('div', 'timebar weatherbar tab');
+  const bar = el('div', `timebar weatherbar tab${item.copyright ? ' copyright' : ''}`);
   bar.append(img(T.images.tab(item.color), 'fill'), img(T.images.clock, 'corner'), el('span', 'title', item.text));
   return bar;
 }
@@ -237,6 +291,7 @@ function setHeader(item) {
   if (key === headerKey) return false;
   headerKey = key;
   $('header-bar').replaceChildren(bar(item));
+  settle($('header-bar'));
   return true;
 }
 
@@ -297,7 +352,11 @@ function channelRow(channel) {
   row.append(box);
 
   const built = Layout.cells(channel.programmes, windowStart).map((cell) => {
-    const kind = T.expands ? Layout.genre(cell.programme) : '';
+    const genre = T.expands ? Layout.genre(cell.programme) : '';
+    const kind = T.cellGenre ? T.cellGenre(genre) : genre;
+    // the pictures come one and two half hours wide; a wider cell keeps its text
+    let special = T.specialCells ? Occasions.special(cell.programme, config.specialCells) : null;
+    if (special && special.picture && cell.span > 2) special = null;
     const node = el('div', `cell${cell.before ? ' before' : ''}${cell.after ? ' after' : ''}${kind ? ` ${kind}` : ''}`);
     node.style.left = `${T.channelWidth + cell.col * T.columnWidth}px`;
     node.style.width = `${cell.span * T.columnWidth}px`;
@@ -305,19 +364,22 @@ function channelRow(channel) {
     const body = el('div', 'lines');
     text.append(body);
     const parts = T.cellText === 'gold' ? Layout.goldCellText(cell) : T.cellText === 'blue' ? Layout.blueCellText(cell) : T.expands ? Layout.cellText(cell) : Layout.plainCellText(cell);
-    parts.forEach((part, i) => {
-      // fields are separated by a gap narrower than a space (see .tight in style.css)
-      const sep = i < parts.length - 1 ? gap() : ' ';
-      if (typeof part === 'string') body.append(part, sep);
-      else body.append(badge(part.badge, kind), sep);
-    });
+    if (!special || !special.picture) fillParts(body, parts, (file) => badge(file, kind));
     node.append(text);
-    if (cell.before) node.append(img(arrow('left', kind), 'arrow left'));
-    if (cell.after) node.append(img(arrow('right', kind), 'arrow right'));
+    const side = (name) => (special && special.season === 'christmas' ? `cells/christmas_${name}arrow.png` : arrow(name, kind));
+    if (cell.before) node.append(img(side('left'), 'arrow left'));
+    if (cell.after) node.append(img(side('right'), 'arrow right'));
     row.append(node);
-    return { cell, kind, node, body };
+    return { cell, kind, special, node, body };
   });
   return { row, built, box, channel };
+}
+
+/** The art of a special cell. The sets stop at different heights: a taller cell stretches their last one. */
+const SEASON_LINES = { christmas: 7, halloween: 6, oscar: 7, shark: 2, finale: 2 };
+function specialArt({ season, picture }, span, lines) {
+  if (picture) return `cells/${picture}_${span}x2.png`;
+  return `cells/${season}_${span}x${span === 3 ? Math.min(SEASON_LINES[season], lines) : 2}.png`;
 }
 
 /** Text has to be in the document before we know how many lines a full-width cell needs. */
@@ -336,8 +398,6 @@ function sizeRow({ row, built, box, channel }) {
   const height = T.expands && lines > 2 ? Math.max(heights[lines], base) : base;
   row.style.height = `${height}px`;
   row.classList.toggle('custom', height !== T.rowHeight);
-  // keep the call letters and number together in the middle of a taller or shorter box
-  box.style.setProperty('--dy', `${(height - T.rowHeight) / 2}px`);
   if (T.expands && height < 44) {
     box.classList.add('short');
     box.firstChild.textContent = `${channel.name} ${channel.number}`.trim();
@@ -345,7 +405,8 @@ function sizeRow({ row, built, box, channel }) {
   for (const c of built) {
     const tall = expands(c);
     c.node.classList.toggle('expanded', tall && lines > 2);
-    c.node.style.backgroundImage = `url('${IMG}${T.images.cell(c.kind, c.cell.span, lines, tall)}')`;
+    const art = c.special ? specialArt(c.special, c.cell.span, tall ? lines : 2) : T.images.cell(c.kind, c.cell.span, lines, tall);
+    c.node.style.backgroundImage = `url('${IMG}${art}')`;
     c.body.style.maxHeight = T.expands
       ? `${(tall ? Math.max(lines, baseLines) : baseLines) * cellLine()}px`
       : `${baseLines * 17}px`;
@@ -361,25 +422,14 @@ function sizeMessage(node) {
   text.style.maxHeight = `${lines * T.messageLine}px`;
 }
 
-/** One summary entry; `part` kinds are described at Layout.summaryText. */
+/** One summary entry; see Layout.summaryText for its fields. */
 function summaryRow(item) {
   const node = el('div', `summary ${item.kind}`);
   const text = el('div', 'text');
-  for (const part of Layout.summaryText(item.kind, item.entry, !T.expands)) {
-    if (typeof part === 'string') text.append(part, gap());
-    else if (part.badge) text.append(badge(part.badge, Layout.genre(item.entry.programme) || 'plain'), gap());
-    else if (part.br) text.append(el('br'));
-    else if (part.title) {
-      const t = el('span', 'kidstitle', part.title);
-      if (part.color) t.style.color = part.color;
-      text.append(t, gap());
-    }
-    else {
-      const run = el('span', 'run', part.text);
-      run.style.color = part.color;
-      text.append(run, gap());
-    }
-  }
+  const words = item.kind === 'source' ? T.sourceText || 'source' : item.kind;
+  const art = T.images.summaryBadge ? (file) => img(T.images.summaryBadge(file))
+    : (file) => badge(file, Layout.genre(item.entry.programme) || 'plain');
+  fillParts(text, Layout.summaryText(words, item.entry, T.plainSummaries || !T.expands, now()), art);
   node.append(text);
   return node;
 }
@@ -401,9 +451,11 @@ function sizeSummary(node, item) {
   text.style.maxHeight = `${lines * line}px`;
 }
 
+// The stored grd_vw_*_title_bar_text settings, except specials (theirs reads "Big Events on This
+// Month", with a word missing) and sports (the header text of the SportsStop scene).
 const SUMMARY_TITLES = {
-  movies: 'Movie Picks', sports: 'Sports Stop', kids: 'Family Faves', hdtv: 'HDTV', hotlist: 'HOT List',
-  plex: 'Premium Movies', ppv: 'Pay-Per-View', specials: 'Specials', ondemand: 'On Demand',
+  movies: 'Movies Coming Up on Digital Cable', sports: 'Sports Stop', kids: 'FAMILY FAVES', hdtv: 'HDTV Summary', hotlist: 'HOT List',
+  plex: 'Premium Movies', ppv: 'Summary of Digital PPV', specials: 'Specials', ondemand: 'Available ON DEMAND', moviePicks: 'Movie Picks',
   // the banner tabs below are the literal header texts stored in the database
   hotlistBanner: 'HOT List', familyBanner: 'FAMILY FAVES', sportsBanner: 'SPORTS STOP', tvguideBanner: 'TV Guide Network',
   promo: 'Visit us online at www.tvgn.tv', espanol: 'Programación en Español',
@@ -411,14 +463,16 @@ const SUMMARY_TITLES = {
 const SUMMARY_COLORS = {
   movies: 'purple', sports: 'green', kids: 'family', hdtv: 'grey', hotlist: 'hotlist', plex: 'purple', ppv: 'purple',
   specials: 'purple', ondemand: 'purple', hotlistBanner: 'hotlist', familyBanner: 'family', sportsBanner: 'green',
-  tvguideBanner: 'red', events: 'olympics', group: 'sponsored', promo: 'red',
+  moviePicks: 'purple', source: 'purple', tvguideBanner: 'red', events: 'olympics', group: 'sponsored', promo: 'red',
 };
-const DEFAULT_SCENES = ['movies', 'hotlistBanner', 'sports', 'familyBanner', 'kids', 'sportsBanner', 'hotlist', 'plex',
-  'tvguideBanner', 'ppv', 'specials', 'ondemand', 'group', 'events', 'promo', 'espanol'];
+const DEFAULT_SCENES = ['movies', 'hotlistBanner', 'sports', 'familyBanner', 'kids', 'moviePicks', 'sportsBanner', 'hotlist', 'plex',
+  'tvguideBanner', 'ppv', 'source', 'specials', 'ondemand', 'group', 'events', 'promo', 'espanol'];
 const TVGS_SHOWS = ['25things', 'bitesize', 'closeup', 'fashionteam', 'flicks', 'hollywoodonset', 'idolchat', 'infanity',
   'lookalike', 'opencall', 'readysetchange', 'realitychat', 'seeingstars', 'squareoff', 'starsfirstjob', 'sushitv',
   'the411', 'trapped', 'tvcandy', 'tvguidespecials', 'tvwatercooler', 'watchthis', 'whatsondvd'];
 const FAMILY_ART = { pre: 'preschool', kids: 'kids', tween: 'tweens', teen: 'teens', fam: 'family' };
+
+let sourceTurn = 0; // which of summaries.source is next
 
 /** The rows of one scene (summary or banner), or none when it has nothing to show. */
 function summaryItems(kind) {
@@ -426,9 +480,15 @@ function summaryItems(kind) {
   const title = (opts.titles || {})[kind] || (T.titles || {})[kind] || SUMMARY_TITLES[kind];
   const color = SUMMARY_COLORS[kind];
   const tab = (text = title) => ({ type: 'tab', color, text });
-  const entries = (k, max) => Layout.summaryEntries(k, data.channels, windowStart, max, opts);
+  const entries = (k, max) => Layout.summaryEntries(k, data.channels, windowStart, max, { ...opts, lastShown });
   const rows = (k) => (e) => ({ type: 'summary', kind: k, entry: e });
-  const spot = (k, e, file, height) => (e ? [tab(), { type: 'banner-scene', kind: k, entry: e, file, height }] : []);
+  // Spotlight banners: the scene's title picture, then a banner for each of up to five programmes
+  const most = Math.min(5, Math.max(1, Math.round(Number(opts.banners) || 5)));
+  const spots = (k, header, height, file) => {
+    const list = entries(kind, most);
+    return list.length ? [tab(), { type: 'summary-bar', file: header, height },
+      ...list.map((entry) => ({ type: 'banner-scene', kind: k, entry, file: file(entry.programme), height }))] : [];
+  };
 
   switch (kind) {
     case 'sports': {
@@ -458,21 +518,31 @@ function summaryItems(kind) {
       return titles.length ? [tab(), { type: 'ondemand', titles }] : [];
     }
     case 'hotlistBanner':
-      return spot('hotlist', entries('hotlist', 1)[0], 'grd_hl_bkg.png', 100);
-    case 'familyBanner': {
-      const e = entries('kids', 1)[0];
-      return spot('family', e, e && `grd_ff_bkg_${FAMILY_ART[Layout.kidsAge(e.programme)]}.png`, 100);
-    }
-    case 'sportsBanner': {
-      const e = entries('sports', 1)[0];
-      return spot('sports', e, e && `grd_sps_bkg_${Layout.sportsArt(e.programme)}.png`, 70);
+      return spots('hotlist', 'grd_hl_hdr_banner.png', 100, () => 'grd_hl_bkg.png');
+    case 'familyBanner':
+      return spots('family', 'grd_ff_hdr_banner.png', 100, (p) => `grd_ff_bkg_${FAMILY_ART[Layout.kidsAge(p)]}.png`);
+    case 'moviePicks':
+      return spots('moviepicks', 'grd_mp_hdr_banner.png', 100, () => 'grd_mp_bkg.png');
+    case 'sportsBanner':
+      return spots('sports', 'grd_sps_hdr_banner.png', 70, (p) => `grd_sps_bkg_${Layout.sportsArt(p)}.png`);
+    case 'source': {
+      // one channel a turn; channels with nothing coming up are passed over
+      const channels = Array.isArray(opts.source) ? opts.source : [];
+      for (let i = 0; i < channels.length; i++) {
+        const list = Layout.sourceEntries(data.channels, channels[(sourceTurn + i) % channels.length], now());
+        if (!list.length) continue;
+        const { name, number } = list[0].channel;
+        return [{ ...tab(`${name}${number ? ` on channel ${number}` : ''}`), source: sourceTurn + i + 1 }, ...list.map(rows('source'))];
+      }
+      return [];
     }
     case 'tvguideBanner': {
       if (!opts.tvguideChannel) return [];
-      const e = Layout.onChannel(data.channels, opts.tvguideChannel, now());
-      const key = e && e.programme.title.toLowerCase().replace(/[^a-z0-9]/g, '');
-      const show = e && TVGS_SHOWS.find((k) => key.includes(k) || k.includes(key));
-      return spot('tvguide', e, e && `grd_tvgs_bkg_${show || 'tvgn'}.png`, 100);
+      const e = Layout.bannerShow(data.channels, opts.tvguideChannel, now());
+      if (!e) return [];
+      const key = e.programme.title.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const show = TVGS_SHOWS.find((k) => key.includes(k) || k.includes(key));
+      return [tab(), { type: 'banner-scene', kind: 'tvguide', entry: e, file: `grd_tvgs_bkg_${show || 'tvgn'}.png`, height: 100 }];
     }
     case 'group': {
       const g = opts.group || {};
@@ -507,29 +577,14 @@ function summaryItems(kind) {
   }
 }
 
-/** Text parts (strings, badges, coloured or large runs, line breaks) into an element. */
-function fillParts(target, parts) {
-  for (const part of parts) {
-    if (typeof part === 'string') target.append(part, gap());
-    else if (part.badge) target.append(badge(part.badge, 'plain'), gap());
-    else if (part.br) target.append(el('br'));
-    else {
-      const run = el('span', part.big ? 'big' : 'run', part.text);
-      if (part.color) run.style.color = part.color;
-      target.append(run, gap());
-    }
-  }
-  return target;
-}
-
-/** HOT List / FAMILY FAVES / SPORTS STOP / TV Guide banners: "Ch 26" bottom left, text from x=190. */
+/** HOT List / FAMILY FAVES / Movie Picks / SPORTS STOP / TV Guide banners: "Ch 26" bottom left, text from x=190. */
 function bannerScene(item) {
   const node = el('div', `bannerscene ${item.kind}`);
   node.style.height = `${item.height}px`;
   node.style.backgroundImage = `url('${IMG}${item.file}')`;
   node.append(el('div', 'chan', `Ch ${item.entry.channel.number || item.entry.channel.name}`));
   const text = el('div', 'btext');
-  text.append(fillParts(el('div'), Layout.bannerText(item.kind, item.entry)));
+  text.append(fillParts(el('div'), Layout.bannerText(item.kind, item.entry), (file) => badge(file, 'plain')));
   node.append(text);
   return node;
 }
@@ -581,9 +636,9 @@ function onDemandRow({ titles }) {
   titles.forEach((t, i) => {
     const m = typeof t === 'string' ? { title: t } : t;
     if (i) text.append(el('br'));
-    text.append(`"${m.title}"${m.year ? ` (${m.year})` : ''} `);
+    text.append(ink(`"${m.title}"${m.year ? ` (${m.year})` : ''}`), ' ');
     const [r] = Layout.ratingAssets(m.rating);
-    if (r) text.append(badge(r, 'plain'));
+    if (r) text.append(badge(r, 'plain') || '');
   });
   node.append(text);
   return node;
@@ -626,18 +681,41 @@ function buildPass() {
   list.push(...summaries());
   if (weather && !off('weather')) list.push({ type: 'weather' }, { type: 'weather-panel' });
   if (config.scrollMode === 'page') return list;
-  if (config.footer && !off('copyright')) list.push({ type: 'footer', text: config.footer });
+  const footer = !off('copyright') && (config.footer || '').replace(/@year/g, new Date(now()).getFullYear());
+  if (footer && !T.copyrightTab) list.push({ type: 'footer', text: footer });
   if (config.message && !off('banner')) list.push({ type: 'banner' });
-  // an uploaded logo shows in every theme (Gold had no logo panel of its own); "none" leaves it out
+  if (footer && T.copyrightTab) list.push({ type: 'tab', color: 'red', text: footer, copyright: true });
+  // an uploaded logo, Pop's and the cable companies' show in every theme (Gold had no logo panel of its own); "none" leaves it out
   const customLogo = config.logo === 'custom' && config.logoFile;
-  if ((T.logo || customLogo) && config.logo !== 'none' && !off('logo')) list.push({ type: 'logo' });
+  if ((T.logo || customLogo || ['pop', 'cable'].includes(config.logo)) && config.logo !== 'none' && !off('logo')) list.push({ type: 'logo' });
   list.push({ type: 'timebar' });
   if (!off('dateline')) list.push({ type: 'dateline' });
   return list;
 }
 
+// What has been shown since the last report to the main process, for the /stats pages.
+const STATION_BREAK = { weather: 'weather', banner: 'banner', logo: 'logo', dateline: 'dateline' };
+const freshCounts = () => ({ passes: 0, channels: 0, messages: 0, scenes: {} });
+let counts = freshCounts();
+let recounting = false; // redraw() puts back rows that have been counted already
+let countedScene = '';
+function count(item) {
+  const scene = item.scene || (item.copyright || item.type === 'footer' ? 'copyright' : STATION_BREAK[item.type]) || '';
+  const again = item.counted || recounting || (item.scene && scene === countedScene);
+  if (item.type !== 'weather-panel') countedScene = scene;
+  if (again) return;
+  item.counted = true;
+  if (item.type === 'channel' && !scene) counts.channels++;
+  if (item.type === 'message' && !data.error) counts.messages++;
+  if (scene) counts.scenes[scene] = (counts.scenes[scene] || 0) + 1;
+}
+function report() {
+  window.guide.report(counts);
+  counts = freshCounts();
+}
+
 function peekItem() {
-  if (pos >= pass.length) { turn++; pass = buildPass(); pos = 0; }
+  if (pos >= pass.length) { counts.passes++; turn++; pass = buildPass(); pos = 0; }
   return pass[pos];
 }
 
@@ -650,6 +728,9 @@ function nextItem() {
 function append(item) {
   let node;
   let pending;
+  count(item);
+  if (item.entry) lastShown.set(Layout.titleKey(item.entry.programme), ++shownCount);
+  if (item.source) sourceTurn = item.source;
   if (item.type === 'channel') {
     pending = channelRow(item.channel);
     node = pending.row;
@@ -672,10 +753,13 @@ function append(item) {
     if (T.images.logoPanel) node.style.backgroundImage = `url('${IMG}${T.images.logoPanel}')`;
     const pic = img(`../../${config.logoFile}?v=${config.logoVersion || 0}`);
     node.append(pic);
-  } else if (item.type === 'logo' && T.images.logo) {
+  } else if (item.type === 'logo' && T.images.logo && config.logo !== 'cable') {
     node = el('div', 'logo');
     node.style.height = `${T.images.logo.height}px`;
     node.style.background = `url('${IMG}${T.images.logo.file}')`;
+  } else if (item.type === 'logo' && config.logo === 'cable') {
+    node = el('div', 'logo cable');
+    node.append(img(`cobrand/${config.cableCompany}.webp`));
   } else if (item.type === 'logo') node = el('div', `logo ${config.logo === 'pop' ? 'pop' : 'network'}`);
   else if (item.type === 'dateline') {
     const date = new Date(windowStart).toLocaleDateString('en-US',
@@ -690,6 +774,7 @@ function append(item) {
   if (item.type === 'message') sizeMessage(node);
   if (item.type === 'summary') sizeSummary(node, item);
   if (item.type === 'ondemand') sizeOnDemand(node);
+  settle(node);
   queue.push({ item, el: node, height: node.offsetHeight });
 }
 
@@ -708,7 +793,7 @@ function showPage() {
   scrollY = 0;
   pageAge = 0;
   const first = peekItem();
-  if (STICKY.has(first.type)) setHeader(nextItem());
+  if (STICKY.has(first.type)) { count(first); setHeader(nextItem()); }
   else if (first.type === 'channel') setHeader(TIMEBAR);
   else if (first.type === 'summary-bar' && pass[pos + 1] && STICKY.has(pass[pos + 1].type)) {
     // sports: the title bar and the first event share a page, under that event's tab
@@ -734,6 +819,12 @@ function showPage() {
 
 /** Re-draw what is on screen in place (new half hour, or new data). */
 function redraw() {
+  recounting = queue.length > 0;
+  drawAgain();
+  recounting = false;
+}
+
+function drawAgain() {
   const shown = queue.map((q) => q.item);
   headerKey = '';
   setHeader(TIMEBAR); // the rebuilt track starts on a channel, under the time slots
@@ -784,6 +875,7 @@ function place() {
 
 function onHeaderChange(item) {
   if (item.type === 'weather') hold(seconds(P.weather));
+  else if (item.copyright) hold(seconds(P.copyright));
   else if (item.scene === 'promo') hold(seconds(P.promo, 2));
   else if (item.scene) hold(seconds((P.headerChange || {})[item.scene]));
 }
@@ -858,10 +950,12 @@ function preloadArt() {
     : T.images.weatherIcon
     ? ['wthrcell3_sx6.png', T.images.timebar, T.images.banner, T.images.titleBar.file, T.images.logo.file,
       ...['movie', 'sports', 'dmp', 'dppv', 'sbs'].map((k) => `ps_${k}_summary_sx2.png`)]
+    : T.images.summaryBadge
+    ? [T.images.tab('purple'), 'weather_bkg_tvgn.png', 'weather_bkg_generic.png', ...['movies', 'sports'].map((k) => T.images.cell(k, 3, 2, true))]
     : T.expands
     ? ['ng_family_header_text_sx1.png', 'ng_green_header_text_sx1.png', 'weather_bkg_tvgn.png', 'weather_bkg_generic.png',
       ...['purple', 'green', 'family', 'grey', 'hotlist', 'olympics', 'red', 'sponsored'].map(T.images.tab),
-      'ng_sbs_summary_sx1.png', 'ng_hotlist_header_text_sx1.png', 'grd_hl_bkg.png', 'win_olymp_events.png',
+      'ng_sbs_summary_sx1.png', 'ng_hotlist_header_text_sx1.png', 'grd_hl_bkg.png', 'grd_mp_bkg.png', ...['hl', 'ff', 'mp', 'sps'].map((k) => `grd_${k}_hdr_banner.png`), 'win_olymp_events.png',
       ...['pre', 'kids', 'tween', 'teen', 'fam'].map((a) => `ng_family_${a}_summary_sx1.png`)]
     : [T.images.tab('purple'), 'weather_bkg_tvgn.png', 'weather_bkg_generic.png'];
   art = files.map((file) => img(file));
@@ -878,6 +972,7 @@ function preloadBadges() {
       .map((r) => `rating_white_${r}.png`)];
   // both shades where the theme has black badges for its yellow cells
   badges = [...files.map((f) => T.images.badge(f, 'plain')), ...files.map((f) => T.images.badge(f, 'movies'))]
+    .concat(T.images.summaryBadge ? files.filter((f) => !/rating_white_[dlsvf]+\.png$/.test(f)).map(T.images.summaryBadge) : [])
     .filter((f, i, all) => f && all.indexOf(f) === i).map((file) => img(file));
   return Promise.all(badges.map((node) => node.decode().catch(() => {})));
 }
@@ -903,11 +998,13 @@ async function reload() {
   if ((config.theme === 'yellow' || config.theme === 'blue') && config.message === "You're watching TV Guide Network") {
     config.message = "You're watching TV Guide Channel";
   }
+  // the black grid with purple movies and green sports (GRID366)
+  const blackGenre = config.theme === 'black' && config.blackStyle === 'genre';
+  if (blackGenre) T = { ...T, ...T.genre, images: { ...T.images, ...T.genre.images } };
   // satellite (Dish/DirecTV) header: "Now / Next / Later" baked into the bar, clock in ET
   if (config.theme === 'blue' && config.blueHeader === 'nownext') {
     T.images = { ...T.images, timebar: 'hgnd_tab_header_timebox_full_dtv.png' };
-    const clock = T.clock;
-    T.clock = (t) => `${clock(t)} ET`;
+    T.clock = (t) => `${clockTime(t)} ET`;
     T.nowNext = true;
   }
   const [gridTop, gridBottom] = guideRect(config.guide);
@@ -921,6 +1018,7 @@ async function reload() {
   BAR = T.bar;
   document.body.classList.add(`theme-${THEMES[config.theme] ? config.theme : 'silver'}`);
   document.body.classList.toggle('nownext', !!T.nowNext);
+  document.body.classList.toggle('genre', blackGenre);
   if (T.images.background) root0().setProperty('--grid-background', `url('${IMG}${T.images.background}')`);
   const images = T.images;
   const root = document.documentElement.style;
@@ -936,8 +1034,7 @@ async function reload() {
   for (const k of ['dateline', 'footer']) root.setProperty(`--${k}-image`, `url('${IMG}${images[k]}')`);
   fit();
   addEventListener('resize', fit);
-  await Promise.all(['19px GuideDIN', '20px GuideDINBlack', '18px GuideDINMedium', '22px GuideZurich', '17px GuideZurichLight', '22px GuideHumanist', '19px GuideHumanist521']
-    .map((f) => document.fonts.load(f)));
+  await Promise.all([...document.fonts].map((f) => f.load()));
   // Badge widths affect line wrapping, so have them decoded before the first rows are measured.
   await Promise.all([preloadBadges(), preloadArt()]);
   windowStart = Layout.windowStart(now());
@@ -946,6 +1043,7 @@ async function reload() {
   await reload();
   window.guide.onChange(reload);
   setInterval(tick, 1000);
+  setInterval(report, 5000);
   setInterval(reload, 30 * 60000); // pull further-ahead listings into memory
   requestAnimationFrame(frame);
 })();

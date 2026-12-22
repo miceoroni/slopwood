@@ -11,12 +11,16 @@
 //   GET  /api/places?q=    place search for the weather location (US)
 //   POST /api/logo         an image (PNG, JPEG, GIF or WebP) as the body: the station-break logo
 //   GET  /custom/logo      the uploaded logo
+//   GET  /cobrand/<id>     a cable company's logo panel (ids: lib/cobrands.js)
 //   PUT  /api/xmltv        a whole XMLTV file (plain or gzip) as the body, from a grabber, with
 //                          "Authorization: Bearer <remote.uploadToken>"
 //   POST /api/xmltv/fetch  download the listings address (xmltv.url) now
 //   POST /api/xmltv/token  make a new upload token
 //   GET  /api/zap2it/providers?zip=   cable/satellite/antenna lineups for a ZIP code
 //   POST /api/zap2it/grab  run the built-in zap2it grabber now
+//   GET  /stats            statistics as plain HTML; also /stats/log, /stats/pulls,
+//                          /stats/memory.csv and /stats/report.xml (lib/stats-page.js)
+//   GET  /api/stats        the same figures as JSON
 //
 // Changes need a JSON body and the X-Requested-With header, so another web page can't make a
 // visitor's browser send them. Set remote.password to require a password (HTTP Basic).
@@ -24,10 +28,13 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const COBRANDS = require('./cobrands');
+const { SEASONS } = require('./occasions');
 const { parseMessages } = require('./messages');
 const { searchPlaces } = require('./geocode');
 const { installXmltv } = require('./listings');
 const { findProviders } = require('./zap2it');
+const { statsPage, logPage, pullsPage, memoryCsv, reportXml } = require('./stats-page');
 const FieldClock = require('./fieldclock');
 
 const MAX_XMLTV = 100 * 1024 * 1024; // as sent (gzip makes this go much further)
@@ -35,7 +42,8 @@ const MAX_XMLTV = 100 * 1024 * 1024; // as sent (gzip makes this go much further
 const THEMES = ['silver', 'black', 'yellow', 'blue'];
 const SCROLL_MODES = ['continuous', 'tulsa', 'page'];
 const FITS = ['cover', 'contain', 'stretch', 'original'];
-const LOGOS = ['network', 'pop', 'custom', 'none'];
+const LOGOS = ['network', 'pop', 'cable', 'custom', 'none'];
+const SPECIAL_CELLS = ['auto', 'off', ...SEASONS];
 // Guide sizes ("grid acts" in the original database), [top, bottom] lines; see renderer/guide.js
 const GUIDES = {
   GRID240: [240, 460], GRID206: [206, 484], GRID268: [268, 460], GRID: [322, 484], GRID366: [366, 484],
@@ -43,15 +51,17 @@ const GUIDES = {
   GRIDTRANSPARENT118: [366, 460], GRIDPAGING118: [366, 484], GRIDPAGING90: [394, 484],
   GRIDFULLSCROLL: [24, 484], GRIDOSM206: [206, 480],
 };
-// Scenes that config.disable can switch off, and which themes have each one
+// Scenes that config.disable can switch off, and which themes have each one (blackgenre: the black
+// theme with blackStyle "genre")
 const SCENES = {
   movies: ['Movie picks', 'silver black yellow blue'], sports: ['Sports Stop', 'silver yellow blue'], kids: ['Family Faves (kids)', 'silver blue'],
+  moviePicks: ['Movie Picks banner (star ratings)', 'silver'], source: ['Coming up on one channel', 'yellow blue'],
   hdtv: ['HDTV', 'silver blue'], hotlist: ['HOT List', 'silver yellow'], plex: ['Premium movies', 'silver yellow blue'],
   ppv: ['Pay-per-view', 'silver yellow blue'], specials: ['Specials', 'silver'], ondemand: ['On Demand', 'silver blue'],
   hotlistBanner: ['HOT List banner', 'silver'], familyBanner: ['Family Faves banner', 'silver'],
   sportsBanner: ['Sports Stop banner', 'silver'], tvguideBanner: ['TV Guide show banner', 'silver'],
-  group: ['Sponsored group', 'silver'], events: ['Events (Olympics-style)', 'silver'], promo: ['Website promo', 'silver'],
-  espanol: ['Programación en Español', 'silver'],
+  group: ['Sponsored group', 'silver blackgenre blue'], events: ['Events (Olympics-style)', 'silver blue'], promo: ['Website promo', 'silver blackgenre blue'],
+  espanol: ['Programación en Español', 'silver blue'],
   weather: ['Weather', 'silver black yellow blue'], messages: ['Message blocks', 'silver black yellow blue'],
   copyright: ['Copyright line', 'silver black yellow blue'], banner: ['"You\'re watching" bar', 'silver black yellow blue'],
   logo: ['Logo', 'silver black yellow blue'], dateline: ['Date line', 'silver black yellow blue'],
@@ -125,6 +135,10 @@ function validateSettings(body) {
     if (!['times', 'nownext'].includes(body.blueHeader)) return { error: 'blueHeader must be times or nownext' };
     patch.blueHeader = body.blueHeader;
   }
+  if (body.blackStyle !== undefined) {
+    if (!['gold', 'genre'].includes(body.blackStyle)) return { error: 'blackStyle must be gold or genre' };
+    patch.blackStyle = body.blackStyle;
+  }
   if (body.guide !== undefined) {
     const key = String(body.guide || '').toUpperCase().replace(/\s+/g, '');
     if (key && !GUIDES[key]) return { error: `no guide size called "${body.guide}"` };
@@ -183,6 +197,14 @@ function validateSettings(body) {
     if (!LOGOS.includes(body.logo)) return { error: `logo must be one of ${LOGOS.join(', ')}` };
     patch.logo = body.logo;
   }
+  if (body.cableCompany !== undefined) {
+    if (!Object.hasOwn(COBRANDS, body.cableCompany)) return { error: 'cableCompany must be one of the companies in lib/cobrands.js' };
+    patch.cableCompany = body.cableCompany;
+  }
+  if (body.specialCells !== undefined) {
+    if (!SPECIAL_CELLS.includes(body.specialCells)) return { error: `specialCells must be one of ${SPECIAL_CELLS.join(', ')}` };
+    patch.specialCells = body.specialCells;
+  }
   if (body.video !== undefined) {
     const v = body.video || {};
     const video = {};
@@ -227,9 +249,10 @@ function validateSettings(body) {
 function mergeSettings(config, patch) {
   const out = { ...config };
   if (patch.theme) out.theme = patch.theme;
-  if (patch.logo) out.logo = patch.logo;
+  for (const k of ['logo', 'cableCompany', 'specialCells']) if (patch[k]) out[k] = patch[k];
   if (patch.guide !== undefined) out.guide = patch.guide;
   if (patch.blueHeader) out.blueHeader = patch.blueHeader;
+  if (patch.blackStyle) out.blackStyle = patch.blackStyle;
   for (const k of ['scrollMode', 'scrollSpeed', 'pageSeconds']) if (patch[k] !== undefined) out[k] = patch[k];
   if (patch.tulsa) out.tulsa = { ...(config.tulsa || {}), ...patch.tulsa };
   if (patch.pauses) out.pauses = { ...(config.pauses || {}), ...patch.pauses };
@@ -358,7 +381,10 @@ function startRemote(options) {
       const config = readJson(configFile, {});
       return send(res, 200, {
         settings: {
+          blackStyle: config.blackStyle === 'genre' ? 'genre' : 'gold',
           theme: config.theme || 'silver',
+          specialCells: SPECIAL_CELLS.includes(config.specialCells) ? config.specialCells : 'auto',
+          cableCompany: Object.hasOwn(COBRANDS, config.cableCompany || '') ? config.cableCompany : 'comcast',
           blueHeader: config.blueHeader === 'nownext' ? 'nownext' : 'times',
           logo: config.logo === 'custom' && !(config.logoFile && fs.existsSync(path.join(dataDir, config.logoFile))) ? 'network' : config.logo || 'network',
           guide: typeof config.guide === 'string' ? config.guide.toUpperCase().replace(/\s+/g, '') : '',
@@ -384,8 +410,35 @@ function startRemote(options) {
         themes: THEMES,
         guides: GUIDES,
         scenes: SCENES,
+        cableCompanies: COBRANDS,
         ...options.getStatus(),
       });
+    }
+    if (req.method === 'GET' && options.getStats && /^\/(api\/)?stats(\/|$)/.test(url.pathname)) {
+      const stats = options.getStats();
+      const html = (text) => send(res, 200, text, 'text/html; charset=utf-8');
+      switch (url.pathname) {
+        case '/api/stats': return send(res, 200, stats);
+        case '/stats': case '/stats/': {
+          const config = readJson(configFile, {});
+          return html(statsPage(stats, {
+            settings: [['Theme', config.theme || 'silver'], ['Guide size', typeof config.guide === 'string' && config.guide ? config.guide : 'theme default'],
+              ['Scroll mode', SCROLL_MODES.includes(config.scrollMode) ? config.scrollMode : 'continuous']],
+            sceneNames: Object.fromEntries(Object.entries(SCENES).map(([k, [name]]) => [k, name])),
+          }));
+        }
+        case '/stats/log': return html(logPage(stats, url.searchParams.get('type')));
+        case '/stats/pulls': return html(pullsPage(stats));
+        case '/stats/memory.csv': return send(res, 200, memoryCsv(stats), 'text/csv; charset=utf-8');
+        case '/stats/report.xml': return send(res, 200, reportXml(stats), 'text/xml; charset=utf-8');
+        default: return send(res, 404, 'not found', 'text/plain');
+      }
+    }
+    const panel = req.method === 'GET' && /^\/cobrand\/([a-z0-9-]+)$/.exec(url.pathname);
+    if (panel) {
+      if (!Object.hasOwn(COBRANDS, panel[1])) return send(res, 404, 'no logo', 'text/plain');
+      return fs.readFile(path.join(__dirname, '..', 'assets', 'images', 'cobrand', `${panel[1]}.webp`),
+        (err, data) => (err ? send(res, 404, 'no logo', 'text/plain') : send(res, 200, data, 'image/webp')));
     }
     if (req.method === 'GET' && url.pathname === '/custom/logo') {
       const config = readJson(configFile, {});

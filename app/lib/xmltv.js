@@ -31,6 +31,20 @@ function channelLabel(ch) {
   return { id: ch.id, name, number: String(number) };
 }
 
+/** "3.5/5" -> whole stars out of four, as the MovieScore art has them; null when it isn't "n/m". */
+function starsOutOfFour(value) {
+  const m = /^\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)\s*$/.exec(value || '');
+  if (!m || !(+m[2] > 0)) return null;
+  return Math.min(4, Math.round((+m[1] / +m[2]) * 4));
+}
+
+/** Whose rating it is: TV Guide's own (tvg), viewers' (v), or critics' (c, also when not named). */
+function starSystem(system) {
+  if (/tv ?guide|\btvg\b/i.test(system)) return 'tvg';
+  if (/viewer|user|audience|people|imdb|tmdb|themoviedb/i.test(system)) return 'v';
+  return 'c';
+}
+
 function parseXmltv(file, from, to) {
   return new Promise((resolve, reject) => {
     const parser = sax.createStream(false, { trim: false, lowercase: true });
@@ -40,6 +54,8 @@ function parseXmltv(file, from, to) {
     let prog = null;
     let text = '';
     let inRating = false;
+    let stars = null; // the open <star-rating>'s system, or null
+    let lang = '';
     let inCredits = false;
     let rootSeen = false;
 
@@ -50,9 +66,11 @@ function parseXmltv(file, from, to) {
       else if (name === 'programme') {
         prog = {
           channel: a.channel, start: parseTime(a.start), stop: parseTime(a.stop),
-          title: '', subTitle: '', desc: '', year: '', rating: '', categories: [], actors: [], isNew: false, cc: false, hd: false,
+          title: '', titleLang: '', shortTitle: '', stars: {}, subTitle: '', desc: '', year: '', rating: '', categories: [], actors: [], isNew: false, cc: false, hd: false,
         };
       } else if (name === 'rating') inRating = true;
+      else if (name === 'star-rating') stars = a.system || '';
+      else if (name === 'title') lang = a.lang || '';
       else if (name === 'new' && prog) prog.isNew = true;
       else if (name === 'subtitles' && prog) {
         if (/^(teletext|onscreen)?$/i.test(a.type || '')) prog.cc = true;
@@ -72,7 +90,11 @@ function parseXmltv(file, from, to) {
         return;
       }
       if (!prog) return;
-      if (name === 'title') prog.title = prog.title || v;
+      if (name === 'title') {
+        if (!prog.title) { prog.title = v; prog.titleLang = lang; }
+        // a further, shorter title in the same language: the guide's "short title"
+        else if (v && lang === prog.titleLang && v.length < (prog.shortTitle || prog.title).length) prog.shortTitle = v;
+      }
       else if (name === 'sub-title') prog.subTitle = prog.subTitle || v;
       else if (name === 'desc') prog.desc = prog.desc || v;
       else if (name === 'date') prog.year = v.slice(0, 4);
@@ -80,6 +102,11 @@ function parseXmltv(file, from, to) {
       else if (name === 'quality' && /hd|uhd|1080|720|4k/i.test(v)) prog.hd = true;
       else if (name === 'actor' && inCredits) prog.actors.push(v);
       else if (name === 'credits') inCredits = false;
+      else if (name === 'value' && stars !== null) {
+        const n = starsOutOfFour(v);
+        const key = starSystem(stars);
+        if (n !== null && prog.stars[key] === undefined) prog.stars[key] = n;
+      } else if (name === 'star-rating') stars = null;
       else if (name === 'value' && inRating) {
         if (!prog.rating) prog.rating = v;
         else if (/^(D|L|S|V|FV)+$/i.test(v)) prog.rating += ` ${v}`;
@@ -109,6 +136,7 @@ function parseXmltv(file, from, to) {
         list.forEach((p, i) => {
           if (!Number.isFinite(p.stop)) p.stop = list[i + 1] ? list[i + 1].start : p.start + 30 * 60000;
           delete p.channel;
+          delete p.titleLang;
         });
         return { ...channelLabel(ch), programmes: list.filter((p) => p.stop > from && p.start < to) };
       });
@@ -121,4 +149,4 @@ function parseXmltv(file, from, to) {
   });
 }
 
-module.exports = { parseXmltv, parseTime, channelLabel };
+module.exports = { parseXmltv, starsOutOfFour, starSystem, parseTime, channelLabel };
