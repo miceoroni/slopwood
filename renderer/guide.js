@@ -20,6 +20,7 @@ let pass = [];    // one trip through the lineup and the rows after it
 let pos = 0;      // index in `pass` of the next row to append
 let turn = 0;     // counts passes, to rotate the summaries
 let scrollY = 0;
+let above = 0;    // height of the rows dropped off the top since the track was last built
 let pageAge = 0;
 const lastShown = new Map(); // title -> when a summary last showed it, so summaries take turns
 let shownCount = 0;
@@ -797,9 +798,28 @@ function append(item) {
   queue.push({ item, el: node, height: node.offsetHeight });
 }
 
+function clearTrack() {
+  track.textContent = '';
+  track.style.paddingTop = '';
+  above = 0;
+}
+
+/**
+ * Takes the top row out and leaves a gap of its height. If the rows below moved up instead, the
+ * browser would draw them all again: a stall, and text that lands a pixel higher or lower than before.
+ * The gap goes when the track is rebuilt, at least every half hour.
+ */
+function dropRow() {
+  const { el: node, height } = queue.shift();
+  node.remove();
+  above += height;
+  track.style.paddingTop = `${above}px`;
+  scrollY -= height;
+}
+
 /** Keep just enough rows in the track to cover the viewport. */
 function fill() {
-  while (track.offsetHeight + BAR - scrollY < VIEW + 140) append(nextItem());
+  while (track.offsetHeight - above + BAR - scrollY < VIEW + 140) append(nextItem());
 }
 
 /**
@@ -807,7 +827,7 @@ function fill() {
  * full (at most pageRows channels), the next bar comes up, or the pass ends.
  */
 function showPage() {
-  track.textContent = '';
+  clearTrack();
   queue = [];
   scrollY = 0;
   pageAge = 0;
@@ -853,7 +873,7 @@ function drawAgain() {
   pos = Math.max(0, pass.findIndex((i) => i.channel && i.channel.id === firstId));
   if (data.error || config.scrollMode === 'page') return showPage();
   const keep = scrollY;
-  track.textContent = '';
+  clearTrack();
   queue = [];
   scrollY = 0;
   fill();
@@ -867,7 +887,7 @@ function drawAgain() {
  * red part up as it arrives. The clock box never moves.
  */
 function place() {
-  track.style.transform = `translateY(${BAR - scrollY}px)`;
+  track.style.transform = `translateY(${BAR - above - scrollY}px)`;
   let top = BAR - scrollY;
   let push = 0;
   let pushing = false;
@@ -952,8 +972,7 @@ function step(time) {
       scrollY += move;
       place(); // first, so a red bar can claim the header before its row is dropped
       while (queue.length && scrollY >= queue[0].height + BAR) {
-        scrollY -= queue[0].height;
-        queue.shift().el.remove();
+        dropRow();
       }
       fill();
       place();
@@ -964,9 +983,15 @@ function step(time) {
 /** native: the 720x480 frame pixel for pixel. tv: the same frame squeezed to 4:3, as on an SD set. */
 function fit() {
   const width = config.aspect === 'tv' ? 640 : 720;
-  const scale = Math.min(innerWidth / width, innerHeight / 480);
+  let scale = Math.min(innerWidth / width, innerHeight / 480);
+  // A window a few pixels too large would blur everything by stretching it 1% or less: leave an edge.
+  const whole = Math.floor(scale);
+  if (whole && scale / whole < 1.02) scale = whole;
   screenEl.style.width = `${width}px`;
-  screenEl.style.transform = `translate(-50%, -50%) scale(${scale})`;
+  // from a whole screen pixel, or every line would straddle two
+  screenEl.style.left = `${Math.round((innerWidth - width * scale) / 2)}px`;
+  screenEl.style.top = `${Math.round((innerHeight - 480 * scale) / 2)}px`;
+  screenEl.style.transform = `scale(${scale})`;
   // Only the grid is squeezed; the video keeps its own proportions.
   $('guide').style.transform = `scaleX(${width / 720})`;
 }
