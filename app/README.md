@@ -169,8 +169,9 @@ once after updating.
 
 `silver` is the TV Guide Network/Pop grid. `black` is the 2010 TV Guide Network "Gold" package from
 the same database: 720x366 video, an 18-line header and two 36-line rows in DIN Medium, flat black
-cells with no genre colours, and its own grey badges. All of its sizes, fonts and colours come from
-the database's `GRID SCROLLING118` layout.
+cells with no genre colours, and its own grey badges. Its sizes, fonts and colours come from the
+database's `GRID SCROLLING118` layout. The clock ("3:11pm"), the plain "3:00" time slots and the
+channel names' spacing follow Pop as it aired in April 2016.
 
 Set `"blackStyle": "genre"` for the other black grid in that database: `GRID366` of the Channel OSG
 package, last changed in January 2012. The remote page has the same switch under Theme.
@@ -469,8 +470,8 @@ differently, so `assets/fonts/screen` holds each typeface already fitted at each
 `scripts/make-screen-fonts.py` and run the script; it needs Python with `freetype-py` and `fonttools`.
 
 The gaps between title, rating, year and actors follow the stored templates. Silver was checked
-against the Tulsa card's own output and yellow against on-air captures; blue and black follow the
-same rules, with no clean capture to check them against.
+against the Tulsa card's own output, yellow against on-air captures and black against stills of Pop
+in April 2016; blue follows the same rules, with no clean capture to check it against.
 
 ## Not reproduced
 

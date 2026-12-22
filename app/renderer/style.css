@@ -88,10 +88,10 @@ img { display: block; position: absolute; }
 .theme-black .timebar .slot { width: 186px; padding-left: 0; }
 .theme-black .timebar .title { left: 162px; width: 558px; padding-left: 0; }
 .theme-black .channel { color: rgb(187 182 182); text-align: right; display: flex; align-items: center;
-  justify-content: flex-end; padding: 0 4px 0 20px; white-space: nowrap; overflow: hidden; }
+  justify-content: flex-end; padding: 2px 4px 0 20px; white-space: nowrap; overflow: hidden; }
 .theme-black .channel div { position: static; width: auto; }
-.theme-black .channel .name { font: 18px/18px 'DIN Black 18', sans-serif; letter-spacing: 0; }
-.theme-black .channel .number { font: 18px/18px 'DIN Bold 18', sans-serif; letter-spacing: 0; margin-left: 5px; }
+.theme-black .channel .name { font: 18px/18px 'DIN Black 18', sans-serif; letter-spacing: 1px; }
+.theme-black .channel .number { font: 18px/18px 'DIN Bold 18', sans-serif; letter-spacing: 1px; margin-left: 6px; }
 .theme-black .cell .text { left: 2px; right: 2px; top: 0; bottom: 0; color: rgb(210 210 210);
   font: 18px/17px 'DIN Medium 18', sans-serif; letter-spacing: 1px; }
 .theme-black .cell .lines { max-height: 34px; }
@@ -306,7 +306,7 @@ body.enhanced #video-status { left: 110px; width: 500px; }
 .theme-black.genre .cell .arrow.right { right: 4px; }
 .theme-black.genre .channel { display: block; padding: 0; text-align: center; }
 .theme-black.genre .channel div { position: absolute; left: 57px; width: 105px; margin: 0; }
-.theme-black.genre .channel .name { font: 20px/20px 'DIN Black 20', sans-serif; }
+.theme-black.genre .channel .name { font: 20px/20px 'DIN Black 20', sans-serif; letter-spacing: 0; }
 .theme-black.genre .channel .number { font: 19px/20px 'DIN Bold 19', sans-serif; letter-spacing: 0; }
 .theme-black.genre .message .text { font: 19px/20px 'DIN Bold 19', sans-serif; color: rgb(236 236 236); text-shadow: 1px 1px 0 rgb(22 24 26); }
 .theme-black.genre .bar { font-size: 19px; font-family: 'DIN Bold 19', sans-serif; color: rgb(236 236 236); text-shadow: 1px 1px 0 rgb(22 24 26); }

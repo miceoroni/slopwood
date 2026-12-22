@@ -72,8 +72,9 @@ const THEMES = {
     summaries: ['movies'], // the only summary scene in the Gold package
     logo: false,
     logoHeight: 90,
-    // clock-format "%#I:%M" from the database
-    clock: (t) => { const d = new Date(t); return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`; },
+    // "3:11pm" over plain "3:00" slots, as on Pop in April 2016 (the stored clock-format is "%#I:%M")
+    clock: (t) => `${Layout.shortTime(t)}m`,
+    slotLabel: (t) => Layout.shortTime(t).slice(0, -1),
     images: {
       timebar: 'ognd_tab_header_timebox_full.png',
       banner: 'ognd_tab_header_timebox_summary.png',
