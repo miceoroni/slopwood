@@ -12,8 +12,11 @@ const { grabZap2it } = require('./lib/zap2it');
 const COBRANDS = require('./lib/cobrands');
 
 const ROOT = __dirname;
-const XMLTV = path.join(ROOT, 'xmltv.xml');
-const MESSAGES = path.join(ROOT, 'messages.json');
+// Where config.json, messages.json, xmltv.xml and custom/ live: the app folder, unless GUIDE_DATA
+// names another one (the Docker image keeps them on a volume).
+const DATA = process.env.GUIDE_DATA ? path.resolve(process.env.GUIDE_DATA) : ROOT;
+const XMLTV = path.join(DATA, 'xmltv.xml');
+const MESSAGES = path.join(DATA, 'messages.json');
 const HOUR = 3600000;
 
 // GUIDE_NOW="2026-12-12T20:32" previews the guide as of another time (handy for old files).
@@ -21,7 +24,7 @@ const offset = process.env.GUIDE_NOW ? Date.parse(process.env.GUIDE_NOW) - Date.
 
 function readConfig() {
   try {
-    return JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
+    return JSON.parse(fs.readFileSync(path.join(DATA, 'config.json'), 'utf8'));
   } catch (err) {
     console.warn('config.json ignored:', err.message);
     return {};
@@ -82,7 +85,7 @@ function runZap2it() {
   const at = Date.now();
   lastFetch = { at, source: 'zap2it', running: true, ok: true, progress: 'starting' };
   grabZap2it(z, { log: (text) => { if (lastFetch && lastFetch.running) lastFetch.progress = text.replace(/^zap2it: /, ''); } })
-    .then((guide) => installXmltv(ROOT, Buffer.from(guide.xml)))
+    .then((guide) => installXmltv(DATA, Buffer.from(guide.xml)))
     .then((result) => { lastFetch = { at: Date.now(), source: 'zap2it', ok: true, ...result }; console.log(`zap2it: ${result.channels} channels, ${result.programmes} programmes`); })
     .catch((err) => { lastFetch = { at: Date.now(), source: 'zap2it', ok: false, error: err.message }; console.warn('zap2it:', err.message); })
     .finally(() => {
@@ -96,7 +99,7 @@ function runZap2it() {
 /** config.xmltv.url: download the listings on a schedule (see lib/listings.js). */
 function restartPull() {
   pull.stop();
-  pull = startXmltvPull(config.xmltv || {}, ROOT, (status) => { lastFetch = status; });
+  pull = startXmltvPull(config.xmltv || {}, DATA, (status) => { lastFetch = status; });
 }
 
 function restartWeather() {
@@ -145,7 +148,7 @@ function createWindow() {
 
   // Watch the folder, not the file: most grabbers replace xmltv.xml rather than rewrite it.
   let timer;
-  const watcher = fs.watch(ROOT, (_event, name) => {
+  const watcher = fs.watch(DATA, (_event, name) => {
     if (name !== 'xmltv.xml' && name !== 'messages.json') return;
     clearTimeout(timer);
     timer = setTimeout(() => !win.isDestroyed() && win.webContents.send('xmltv-changed'), 1500);
@@ -166,8 +169,8 @@ function withLogo(c) {
     return { ...c, logo: 'network' };
   }
   if (c.logo !== 'custom') return c;
-  const file = c.logoFile && path.join(ROOT, c.logoFile);
-  if (file && file.startsWith(path.join(ROOT, 'custom')) && fs.existsSync(file)) return c;
+  const file = c.logoFile && path.join(DATA, c.logoFile);
+  if (file && file.startsWith(path.join(DATA, 'custom')) && fs.existsSync(file)) return c;
   console.warn(`logo: ${c.logoFile || 'the uploaded logo'} is missing; showing the built-in logo. Upload it again on the remote page.`);
   return { ...c, logo: 'network' };
 }
@@ -178,6 +181,7 @@ function startRemoteControl() {
   if (!remote.enabled) return;
   startRemote({
     root: ROOT,
+    data: DATA,
     port: remote.port,
     host: remote.host,
     password: remote.password,
@@ -199,7 +203,7 @@ function startRemoteControl() {
       if (patch.zap2it) restartZap2it();
       // theme and input are read when the page starts: start it again (it restarts the video)
       if ((patch.theme || patch.video || patch.logo || patch.guide !== undefined || patch.disable || patch.blueHeader
-        || patch.scrollMode || patch.scrollSpeed || patch.pageSeconds || patch.pauses) && win && !win.isDestroyed()) win.reload();
+        || patch.scrollMode || patch.scrollSpeed || patch.tulsa || patch.pageSeconds || patch.pauses) && win && !win.isDestroyed()) win.reload();
     },
     onListings: (status) => { lastFetch = status; },
     onFetchNow: () => pull.now(),

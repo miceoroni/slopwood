@@ -1,0 +1,18 @@
+services:
+  guide:
+    build: .
+    image: hollywood-guide
+    restart: unless-stopped
+    ports:
+      - "8080:8080"      # remote control page
+      - "8090:8090"      # watch the guide
+      - "6767:6767/udp"  # video input
+    volumes:
+      - ./guide-data:/data # config.json, messages.json, xmltv.xml, custom/
+    environment:
+      TZ: America/Chicago          # the guide's clock and time slots
+      # STREAM_FPS: 60             # smoother scroll, more CPU (default 30)
+      # STREAM_BITRATE: 3M         # video bitrate of the output
+      # STREAM_URL: udp://192.168.1.50:1234?pkt_size=1316   # also send MPEG-TS here
+      # GUIDE_NOW: 2026-12-12T20:32                         # preview another time
+    shm_size: 256m

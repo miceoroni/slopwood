@@ -31,10 +31,12 @@ const { parseMessages } = require('./messages');
 const { searchPlaces } = require('./geocode');
 const { installXmltv } = require('./listings');
 const { findProviders } = require('./zap2it');
+const FieldClock = require('./fieldclock');
 
 const MAX_XMLTV = 100 * 1024 * 1024; // as sent (gzip makes this go much further)
 
 const THEMES = ['silver', 'black', 'yellow', 'blue'];
+const SCROLL_MODES = ['continuous', 'tulsa', 'page'];
 const FITS = ['cover', 'contain', 'stretch', 'original'];
 const LOGOS = ['network', 'pop', 'cable', 'custom', 'none'];
 const SPECIAL_CELLS = ['auto', 'off', ...SEASONS];
@@ -94,7 +96,7 @@ function validateSettings(body) {
     patch.theme = body.theme;
   }
   if (body.scrollMode !== undefined) {
-    if (!['continuous', 'page'].includes(body.scrollMode)) return { error: 'scrollMode must be continuous or page' };
+    if (!SCROLL_MODES.includes(body.scrollMode)) return { error: `scrollMode must be one of ${SCROLL_MODES.join(', ')}` };
     patch.scrollMode = body.scrollMode;
   }
   for (const [k, lo, hi] of [['scrollSpeed', 5, 120], ['pageSeconds', 2, 60]]) {
@@ -102,6 +104,16 @@ function validateSettings(body) {
     const n = Number(body[k]);
     if (!Number.isFinite(n) || n < lo || n > hi) return { error: `${k} must be ${lo} to ${hi}` };
     patch[k] = Math.round(n * 10) / 10;
+  }
+  if (body.tulsa !== undefined) {
+    const tulsa = {};
+    for (const [k, [lo, hi]] of Object.entries(FieldClock.LIMITS)) {
+      if ((body.tulsa || {})[k] === undefined) continue;
+      const n = Number(body.tulsa[k]);
+      if (!Number.isInteger(n) || n < lo || n > hi) return { error: `tulsa.${k} must be a whole number, ${lo} to ${hi}` };
+      tulsa[k] = n;
+    }
+    patch.tulsa = tulsa;
   }
   if (body.pauses !== undefined) {
     const p = body.pauses || {};
@@ -238,6 +250,7 @@ function mergeSettings(config, patch) {
   if (patch.blueHeader) out.blueHeader = patch.blueHeader;
   if (patch.blackStyle) out.blackStyle = patch.blackStyle;
   for (const k of ['scrollMode', 'scrollSpeed', 'pageSeconds']) if (patch[k] !== undefined) out[k] = patch[k];
+  if (patch.tulsa) out.tulsa = { ...(config.tulsa || {}), ...patch.tulsa };
   if (patch.pauses) out.pauses = { ...(config.pauses || {}), ...patch.pauses };
   if (patch.disable) out.disable = patch.disable;
   if (patch.video) out.video = { ...(config.video || {}), ...patch.video };
@@ -269,13 +282,13 @@ function safeEqual(a, b) {
 }
 
 /**
- * Starts the server. options: { root, port, host, password, getStatus(), onSettings(config, patch),
- * onMessages(), onRefresh(restart) }. Returns a function that stops it.
+ * Starts the server. options: { root, data (the settings folder; default root), port, host, password,
+ * getStatus(), onSettings(config, patch), onMessages(), onRefresh(restart) }. Returns a function that stops it.
  */
 function startRemote(options) {
-  const { root } = options;
-  const configFile = path.join(root, 'config.json');
-  const messagesFile = path.join(root, 'messages.json');
+  const { root, data: dataDir = root } = options;
+  const configFile = path.join(dataDir, 'config.json');
+  const messagesFile = path.join(dataDir, 'messages.json');
   const page = path.join(root, 'web', 'index.html');
   let bootstrap = null;
   try {
@@ -338,7 +351,7 @@ function startRemote(options) {
       let data;
       try { data = await readRaw(req, MAX_XMLTV); } catch (err) { return send(res, 413, { error: err.message }); }
       try {
-        const result = await installXmltv(root, data);
+        const result = await installXmltv(dataDir, data);
         options.onListings({ at: Date.now(), ok: true, source: 'upload', ...result });
         return send(res, 200, { ok: true, ...result });
       } catch (err) {
@@ -369,15 +382,16 @@ function startRemote(options) {
           specialCells: SPECIAL_CELLS.includes(config.specialCells) ? config.specialCells : 'auto',
           cableCompany: Object.hasOwn(COBRANDS, config.cableCompany || '') ? config.cableCompany : 'comcast',
           blueHeader: config.blueHeader === 'nownext' ? 'nownext' : 'times',
-          logo: config.logo === 'custom' && !(config.logoFile && fs.existsSync(path.join(root, config.logoFile))) ? 'network' : config.logo || 'network',
+          logo: config.logo === 'custom' && !(config.logoFile && fs.existsSync(path.join(dataDir, config.logoFile))) ? 'network' : config.logo || 'network',
           guide: typeof config.guide === 'string' ? config.guide.toUpperCase().replace(/\s+/g, '') : '',
           customGuide: !!config.guide && typeof config.guide === 'object',
           disable: Array.isArray(config.disable) ? config.disable : [],
-          scrollMode: config.scrollMode === 'page' ? 'page' : 'continuous',
+          scrollMode: SCROLL_MODES.includes(config.scrollMode) ? config.scrollMode : 'continuous',
           scrollSpeed: config.scrollSpeed || 22,
+          tulsa: { ...FieldClock.DEFAULTS, ...(config.tulsa || {}) },
           pageSeconds: config.pageSeconds || 7,
           pauses: { seconds: 3, everyRows: 0, eachRow: false, expandedRows: false, messages: false, weather: true, logo: true, ...(config.pauses || {}) },
-          hasCustomLogo: !!config.logoFile && fs.existsSync(path.join(root, config.logoFile)),
+          hasCustomLogo: !!config.logoFile && fs.existsSync(path.join(dataDir, config.logoFile)),
           logoVersion: config.logoVersion || 0,
           video: { url: '', fit: 'cover', letterbox: true, ...(config.video || {}) },
           weather: { lat: null, lon: null, city: '', units: 'F', ...(config.weather || {}) },
@@ -404,9 +418,9 @@ function startRemote(options) {
     }
     if (req.method === 'GET' && url.pathname === '/custom/logo') {
       const config = readJson(configFile, {});
-      const file = config.logoFile && path.join(root, config.logoFile);
+      const file = config.logoFile && path.join(dataDir, config.logoFile);
       const type = file && IMAGE_TYPES.find((t) => file.endsWith(`.${t.ext}`));
-      if (!type || !file.startsWith(path.join(root, 'custom'))) return send(res, 404, 'no logo', 'text/plain');
+      if (!type || !file.startsWith(path.join(dataDir, 'custom'))) return send(res, 404, 'no logo', 'text/plain');
       return fs.readFile(file, (err, data) => (err ? send(res, 404, 'no logo', 'text/plain') : send(res, 200, data, type.mime)));
     }
     if (req.method === 'GET' && url.pathname === '/api/places') {
@@ -434,7 +448,7 @@ function startRemote(options) {
       try { data = await readRaw(req, MAX_LOGO); } catch (err) { return send(res, 400, { error: err.message }); }
       const type = IMAGE_TYPES.find((t) => t.test(data));
       if (!type) return send(res, 400, { error: 'that is not a PNG, JPEG, GIF or WebP image' });
-      const dir = path.join(root, 'custom');
+      const dir = path.join(dataDir, 'custom');
       fs.mkdirSync(dir, { recursive: true });
       for (const t of IMAGE_TYPES) fs.rmSync(path.join(dir, `logo.${t.ext}`), { force: true });
       const name = `logo.${type.ext}`;

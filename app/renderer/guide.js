@@ -1,5 +1,5 @@
 'use strict';
-/* global Layout */
+/* global Layout, FieldClock */
 const IMG = '../assets/images/';
 const ROW_HEIGHTS = { 2: 48, 3: 72, 4: 94, 5: 114, 6: 136 }; // the *_expanded_program artwork (silver)
 /* global THEMES, clockTime, Occasions */
@@ -25,6 +25,7 @@ const lastShown = new Map(); // title -> when a summary last showed it, so summa
 let shownCount = 0;
 let headerKey = '';   // which bar the header shows (see keyOf)
 let weather = null;   // summary from lib/weather.js, or null when there is none to show
+let fieldClock = null; // steps whole lines when scrollMode is "tulsa", else null
 let holdUntil = 0;    // the scroll stands still until this time (performance.now())
 
 // Scroll pauses, after the original's hold settings (grd_vw_*_hold_*, pause_time 3 s). Each rule
@@ -885,8 +886,12 @@ function frame(time) {
     if (config.scrollMode === 'page') {
       pageAge += dt;
       if (pageAge >= config.pageSeconds) showPage();
-    } else if (queue.length && time >= holdUntil) {
-      scrollY += config.scrollSpeed * dt;
+    } else if (queue.length && time < holdUntil) {
+      if (fieldClock) fieldClock.reset();
+    } else if (queue.length) {
+      const move = fieldClock ? fieldClock.advance(dt) : config.scrollSpeed * dt;
+      if (!move) return requestAnimationFrame(frame);
+      scrollY += move;
       place(); // first, so a red bar can claim the header before its row is dropped
       while (queue.length && scrollY >= queue[0].height + BAR) {
         scrollY -= queue[0].height;
@@ -959,6 +964,7 @@ async function reload() {
     headerChange: { ...PAUSE_DEFAULTS.headerChange, ...(user.headerChange || {}) },
     fullSet: { ...PAUSE_DEFAULTS.fullSet, ...(user.fullSet || {}) } };
   offsetMs = init.offset;
+  if (config.scrollMode === 'tulsa') fieldClock = FieldClock.create(config.tulsa);
   T = { ...(THEMES[config.theme] || THEMES.silver) };
   // the shipped banner text names the network; the yellow and blue grids ran on TV Guide Channel
   if ((config.theme === 'yellow' || config.theme === 'blue') && config.message === "You're watching TV Guide Network") {

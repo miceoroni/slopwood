@@ -14,6 +14,50 @@ No file handy? `npm run sample` writes a demo one around the current time.
 
 `F` or `F11` toggles full screen, `Esc` leaves it, `M` mutes the video.
 
+## Docker
+
+The guide can run in a container, with no desktop on the machine. It runs on a virtual 720x480
+screen, and the container sends that screen and its sound out as a stream.
+
+    docker compose up -d --build
+
+| Open | For |
+|---|---|
+| `http://<docker host>:8090/` | watching the guide in a browser (starts muted; unmute with the player's controls) |
+| `http://<docker host>:8090/guide.ts` | MPEG-TS for VLC, IPTV apps and tuners |
+| `http://<docker host>:8090/guide.m3u8` | the same as HLS |
+| `http://<docker host>:8080/` | the remote control page |
+
+The stream has no password, so publish port 8090 only on a network you trust. The remote page's
+password is set as usual (see Remote control).
+
+**Your files** are in `guide-data/` next to `docker-compose.yml`: `config.json`, `messages.json`,
+`xmltv.xml` and `custom/`. The first start creates the two `.json` files. They stay when the image
+is rebuilt. To bring settings from an existing install, copy its files there before the first start.
+For listings, copy an `xmltv.xml` in, use any source on the remote page, or make a demo one:
+
+    docker compose exec -u guide guide node scripts/make-sample.js
+
+On Docker Desktop (Windows, macOS) the guide may not notice a file changed from outside the
+container; press **Refresh listings** on the remote page.
+
+**Video input** comes in on UDP port 6767 of the Docker host. `video.url` has to be
+`udp://0.0.0.0:6767` here, which is what a new `config.json` gets; change it if you copied one with
+`127.0.0.1`. HTTP and HLS sources need nothing special. Multicast needs `network_mode: host` (Linux).
+
+**Settings** under `environment` in `docker-compose.yml`:
+
+| Variable | Meaning |
+|---|---|
+| `TZ` | time zone of the guide's clock and time slots, e.g. `America/New_York` (default `America/Chicago`) |
+| `STREAM_FPS` | 10 to 60 (default 30). 60 is smoother and uses more CPU |
+| `STREAM_BITRATE` | video bitrate, e.g. `3M` (default) or `2500k` |
+| `STREAM_URL` | also send the MPEG-TS to a `udp://` or `rtp://` address |
+| `GUIDE_NOW` | preview another time, as below |
+
+To keep these files outside the app folder without Docker, set `GUIDE_DATA` to a folder that holds
+them.
+
 ## Guide height
 
 `guide` sets how much of the screen the guide takes, using the grid sizes stored in the original
@@ -130,7 +174,7 @@ lets you:
 - pick the **theme**;
 - set the **guide size**: any of the GRID sizes in the table under Guide height, or the theme's
   default. A small preview shows where the video and the guide go;
-- switch between **scrolling and paging**. For scrolling you set the speed and the pauses, including
+- switch between **scrolling, Tulsa scrolling and paging**. For either kind of scrolling you set the speed and the pauses, including
   **pause every N rows** (`pauses.everyRows`, counted from the top of the lineup, for
   `pauses.seconds`). For paging you set the seconds per page;
 - switch **scenes** on and off: each summary, banner and station-break piece. This writes
@@ -238,6 +282,26 @@ What it shows:
 - The station break ends on its TV Guide Channel logo panel.
 - With the shipped default banner text it says "You're watching TV Guide Channel".
 - No NEW or HD badges, since that art didn't exist yet.
+
+## Tulsa scrolling
+
+`"scrollMode": "tulsa"` scrolls the way the STB Tulsa card did in the original machines. The card moved
+the picture in hardware by whole lines, counted in NTSC fields (59.94 a second), and held it still in
+between. `continuous` instead moves a fraction of a line on every frame.
+
+| `tulsa` | Lines a second | Source |
+|---|---|---|
+| `{ "lines": 1, "fields": 3 }` | 20.0 | default; measured in the 2009 US capture |
+| `{ "lines": 1, "fields": 4 }` | 15.0 | the Mexican capture, and `EVD_scroll_speed = 4` in the database |
+| `{ "lines": 1, "fields": 2 }` | 30.0 | the Prevue demo in the card's SDK |
+| `{ "lines": 1, "fields": 8 }` | 7.5 | `FULL_scroll_speed = 8`, for GRID FullScroll |
+
+The database also has a plain `scroll_speed = 2`. It gives no units for these speeds; reading them as fields per
+line is an inference from the card's SDK and the Mexican capture.
+
+`lines` is the card's `lScrollPixelsPerStep` (1 to 8 here) and `fields` its `dwScrollVerticalsPerStep`
+(1 to 60 here). On a 60 Hz screen each frame counts as one field, so every step lasts the same number
+of frames. The scroll pauses below work in this mode too.
 
 ## Scroll pauses
 
@@ -439,8 +503,9 @@ as it arrives and then becomes the header; the clock box stays put.
 | `video.letterbox` | `true` (default): show the feed as the original's letterbox, cropping a 4:3 feed to its widescreen band (lines 60-410, from the guide's LetterboxOverlay art) and fitting it in the window with black around it, as on air in 2018. A widescreen feed is fitted whole. `false` uses `video.fit` |
 | `video.enhanced` | `false` (default). `true` is the Tulsa card's "Enhanced Scroll" display: the picture is narrowed to the 500-pixel window at x 110-609 between the grey side bars of `hg_enhanced_bars_b.png`, as in a QEMU capture of the real card. Works with any theme |
 | `video.volume` | 0 to 1 |
-| `scrollMode` | `continuous` (smooth scroll) or `page` (3-row cuts, as in the software demo) |
-| `scrollSpeed` | native pixels per second |
+| `scrollMode` | `continuous` (smooth scroll), `tulsa` (whole-line steps, see Tulsa scrolling) or `page` (3-row cuts, as in the software demo) |
+| `scrollSpeed` | native pixels per second (`continuous` only) |
+| `tulsa` | `{ "lines": 1, "fields": 3 }`: the step for `scrollMode` `tulsa` |
 | `pageSeconds` | how long each page stays up |
 | `remote` | the web page, see Remote control |
 | `logo` | `network` (TV Guide Network banner), `pop`, `cable` (a cable company's panel, see `cableCompany`), `custom` (the image uploaded from the remote page, `logoFile`) or `none`; change `message` to match |
