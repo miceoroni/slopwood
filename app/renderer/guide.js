@@ -2,7 +2,7 @@
 /* global Layout */
 const IMG = '../assets/images/';
 const ROW_HEIGHTS = { 2: 48, 3: 72, 4: 94, 5: 114, 6: 136 }; // the *_expanded_program artwork (silver)
-/* global THEMES */
+/* global THEMES, clockTime, Occasions */
 let T = THEMES.silver;  // the active theme; set from config.theme at start
 let VIEW = 220;         // height of the grid: header plus rows
 let BAR = 24;           // height of the header and of every bar that can take its place
@@ -246,40 +246,34 @@ function cellWeather() {
 }
 
 /**
- * Blue grid weather (the Dish/DirecTV "Weather" scene): hg_weather_grid under the header, 120
- * lines; "Today" and its icon in [73,165]; "3-Day Forecast" and the place, right-aligned, in
- * [166,348]; then each day's name and icon in [349,441], [451,545] and [557,649]. Icons are the
- * *_sponsor set. That scene shows no temperatures; here the current one goes under "Today" and
- * each day's high/low under its icon.
+ * Blue grid weather: hg_weather_grid under the header, 120 lines. As recorded in Tampa in May 2004:
+ * the day over each box, its icon (the *_hybrid set) in the box and the temperature under it, with
+ * "3-Day Forecast" and the place to the left of the three days.
  */
 function blueWeather() {
   const panel = el('div', 'weather blueweather');
   panel.style.backgroundImage = `url('${IMG}hg_weather_grid.png')`;
   if (!weather) return panel;
-  const box = (left, right, name, icon, extra) => {
+  const box = (centre, name, icon, temp) => {
     const b = el('div', 'wxbox');
-    b.style.left = `${left}px`;
-    b.style.width = `${right - left}px`;
+    b.style.left = `${centre - 50}px`;
     b.append(el('div', 'wxname', name));
-    if (icon) b.append(img(`${icon}_sponsor.png`, 'wxicon'));
-    if (extra) b.append(el('div', 'wxtemp', extra));
+    if (icon) b.append(img(`${icon}_hybrid.png`, 'wxicon'));
+    b.append(el('div', 'wxtemp', temp));
     panel.append(b);
   };
-  box(73, 165, 'Today', weather.current.icon, weather.current.temp === null ? '' : String(weather.current.temp));
+  box(121, 'Today', weather.current.icon, String(weather.current.temp ?? ''));
   const where = el('div', 'wxplace');
   where.append(el('div', '', '3-Day Forecast'), el('div', '', weather.city || ''));
   panel.append(where);
   const hiLo = (d) => (d.high !== null && d.low !== null ? `${d.high}/${d.low}` : String(d.high ?? d.low ?? ''));
-  [[349, 441], [451, 545], [557, 649]].forEach(([l, rr], i) => {
-    const d = weather.days[i];
-    if (d) box(l, rr, d.name, d.icon, hiLo(d));
-  });
+  weather.days.slice(0, 3).forEach((d, i) => box([396, 498, 603][i], d.name, d.icon, hiLo(d)));
   return panel;
 }
 
 /** A summary's header: its title (or, for sports, the channel and time) on a coloured tab. */
 function tabBar(item) {
-  const bar = el('div', 'timebar weatherbar tab');
+  const bar = el('div', `timebar weatherbar tab${item.copyright ? ' copyright' : ''}`);
   bar.append(img(T.images.tab(item.color), 'fill'), img(T.images.clock, 'corner'), el('span', 'title', item.text));
   return bar;
 }
@@ -359,6 +353,9 @@ function channelRow(channel) {
   const built = Layout.cells(channel.programmes, windowStart).map((cell) => {
     const genre = T.expands ? Layout.genre(cell.programme) : '';
     const kind = T.cellGenre ? T.cellGenre(genre) : genre;
+    // the pictures come one and two half hours wide; a wider cell keeps its text
+    let special = T.specialCells ? Occasions.special(cell.programme, config.specialCells) : null;
+    if (special && special.picture && cell.span > 2) special = null;
     const node = el('div', `cell${cell.before ? ' before' : ''}${cell.after ? ' after' : ''}${kind ? ` ${kind}` : ''}`);
     node.style.left = `${T.channelWidth + cell.col * T.columnWidth}px`;
     node.style.width = `${cell.span * T.columnWidth}px`;
@@ -366,14 +363,22 @@ function channelRow(channel) {
     const body = el('div', 'lines');
     text.append(body);
     const parts = T.cellText === 'gold' ? Layout.goldCellText(cell) : T.cellText === 'blue' ? Layout.blueCellText(cell) : T.expands ? Layout.cellText(cell) : Layout.plainCellText(cell);
-    fillParts(body, parts, (file) => badge(file, kind));
+    if (!special || !special.picture) fillParts(body, parts, (file) => badge(file, kind));
     node.append(text);
-    if (cell.before) node.append(img(arrow('left', kind), 'arrow left'));
-    if (cell.after) node.append(img(arrow('right', kind), 'arrow right'));
+    const side = (name) => (special && special.season === 'christmas' ? `cells/christmas_${name}arrow.png` : arrow(name, kind));
+    if (cell.before) node.append(img(side('left'), 'arrow left'));
+    if (cell.after) node.append(img(side('right'), 'arrow right'));
     row.append(node);
-    return { cell, kind, node, body };
+    return { cell, kind, special, node, body };
   });
   return { row, built, box, channel };
+}
+
+/** The art of a special cell. The sets stop at different heights: a taller cell stretches their last one. */
+const SEASON_LINES = { christmas: 7, halloween: 6, oscar: 7, shark: 2, finale: 2 };
+function specialArt({ season, picture }, span, lines) {
+  if (picture) return `cells/${picture}_${span}x2.png`;
+  return `cells/${season}_${span}x${span === 3 ? Math.min(SEASON_LINES[season], lines) : 2}.png`;
 }
 
 /** Text has to be in the document before we know how many lines a full-width cell needs. */
@@ -401,7 +406,8 @@ function sizeRow({ row, built, box, channel }) {
   for (const c of built) {
     const tall = expands(c);
     c.node.classList.toggle('expanded', tall && lines > 2);
-    c.node.style.backgroundImage = `url('${IMG}${T.images.cell(c.kind, c.cell.span, lines, tall)}')`;
+    const art = c.special ? specialArt(c.special, c.cell.span, tall ? lines : 2) : T.images.cell(c.kind, c.cell.span, lines, tall);
+    c.node.style.backgroundImage = `url('${IMG}${art}')`;
     c.body.style.maxHeight = T.expands
       ? `${(tall ? Math.max(lines, baseLines) : baseLines) * cellLine()}px`
       : `${baseLines * 17}px`;
@@ -676,11 +682,13 @@ function buildPass() {
   list.push(...summaries());
   if (weather && !off('weather')) list.push({ type: 'weather' }, { type: 'weather-panel' });
   if (config.scrollMode === 'page') return list;
-  if (config.footer && !off('copyright')) list.push({ type: 'footer', text: config.footer.replace(/@year/g, new Date(now()).getFullYear()) });
+  const footer = !off('copyright') && (config.footer || '').replace(/@year/g, new Date(now()).getFullYear());
+  if (footer && !T.copyrightTab) list.push({ type: 'footer', text: footer });
   if (config.message && !off('banner')) list.push({ type: 'banner' });
-  // an uploaded logo shows in every theme (Gold had no logo panel of its own); "none" leaves it out
+  if (footer && T.copyrightTab) list.push({ type: 'tab', color: 'red', text: footer, copyright: true });
+  // an uploaded logo, Pop's and the cable companies' show in every theme (Gold had no logo panel of its own); "none" leaves it out
   const customLogo = config.logo === 'custom' && config.logoFile;
-  if ((T.logo || customLogo) && config.logo !== 'none' && !off('logo')) list.push({ type: 'logo' });
+  if ((T.logo || customLogo || ['pop', 'cable'].includes(config.logo)) && config.logo !== 'none' && !off('logo')) list.push({ type: 'logo' });
   list.push({ type: 'timebar' });
   if (!off('dateline')) list.push({ type: 'dateline' });
   return list;
@@ -724,10 +732,13 @@ function append(item) {
     if (T.images.logoPanel) node.style.backgroundImage = `url('${IMG}${T.images.logoPanel}')`;
     const pic = img(`../../${config.logoFile}?v=${config.logoVersion || 0}`);
     node.append(pic);
-  } else if (item.type === 'logo' && T.images.logo) {
+  } else if (item.type === 'logo' && T.images.logo && config.logo !== 'cable') {
     node = el('div', 'logo');
     node.style.height = `${T.images.logo.height}px`;
     node.style.background = `url('${IMG}${T.images.logo.file}')`;
+  } else if (item.type === 'logo' && config.logo === 'cable') {
+    node = el('div', 'logo cable');
+    node.append(img(`cobrand/${config.cableCompany}.webp`));
   } else if (item.type === 'logo') node = el('div', `logo ${config.logo === 'pop' ? 'pop' : 'network'}`);
   else if (item.type === 'dateline') {
     const date = new Date(windowStart).toLocaleDateString('en-US',
@@ -837,6 +848,7 @@ function place() {
 
 function onHeaderChange(item) {
   if (item.type === 'weather') hold(seconds(P.weather));
+  else if (item.copyright) hold(seconds(P.copyright));
   else if (item.scene === 'promo') hold(seconds(P.promo, 2));
   else if (item.scene) hold(seconds((P.headerChange || {})[item.scene]));
 }
@@ -960,8 +972,7 @@ async function reload() {
   // satellite (Dish/DirecTV) header: "Now / Next / Later" baked into the bar, clock in ET
   if (config.theme === 'blue' && config.blueHeader === 'nownext') {
     T.images = { ...T.images, timebar: 'hgnd_tab_header_timebox_full_dtv.png' };
-    const clock = T.clock;
-    T.clock = (t) => `${clock(t)} ET`;
+    T.clock = (t) => `${clockTime(t)} ET`;
     T.nowNext = true;
   }
   const [gridTop, gridBottom] = guideRect(config.guide);

@@ -11,6 +11,7 @@
 //   GET  /api/places?q=    place search for the weather location (US)
 //   POST /api/logo         an image (PNG, JPEG, GIF or WebP) as the body: the station-break logo
 //   GET  /custom/logo      the uploaded logo
+//   GET  /cobrand/<id>     a cable company's logo panel (ids: lib/cobrands.js)
 //   PUT  /api/xmltv        a whole XMLTV file (plain or gzip) as the body, from a grabber, with
 //                          "Authorization: Bearer <remote.uploadToken>"
 //   POST /api/xmltv/fetch  download the listings address (xmltv.url) now
@@ -24,6 +25,8 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const COBRANDS = require('./cobrands');
+const { SEASONS } = require('./occasions');
 const { parseMessages } = require('./messages');
 const { searchPlaces } = require('./geocode');
 const { installXmltv } = require('./listings');
@@ -33,7 +36,8 @@ const MAX_XMLTV = 100 * 1024 * 1024; // as sent (gzip makes this go much further
 
 const THEMES = ['silver', 'black', 'yellow', 'blue'];
 const FITS = ['cover', 'contain', 'stretch', 'original'];
-const LOGOS = ['network', 'pop', 'custom', 'none'];
+const LOGOS = ['network', 'pop', 'cable', 'custom', 'none'];
+const SPECIAL_CELLS = ['auto', 'off', ...SEASONS];
 // Guide sizes ("grid acts" in the original database), [top, bottom] lines; see renderer/guide.js
 const GUIDES = {
   GRID240: [240, 460], GRID206: [206, 484], GRID268: [268, 460], GRID: [322, 484], GRID366: [366, 484],
@@ -177,6 +181,14 @@ function validateSettings(body) {
     if (!LOGOS.includes(body.logo)) return { error: `logo must be one of ${LOGOS.join(', ')}` };
     patch.logo = body.logo;
   }
+  if (body.cableCompany !== undefined) {
+    if (!Object.hasOwn(COBRANDS, body.cableCompany)) return { error: 'cableCompany must be one of the companies in lib/cobrands.js' };
+    patch.cableCompany = body.cableCompany;
+  }
+  if (body.specialCells !== undefined) {
+    if (!SPECIAL_CELLS.includes(body.specialCells)) return { error: `specialCells must be one of ${SPECIAL_CELLS.join(', ')}` };
+    patch.specialCells = body.specialCells;
+  }
   if (body.video !== undefined) {
     const v = body.video || {};
     const video = {};
@@ -221,7 +233,7 @@ function validateSettings(body) {
 function mergeSettings(config, patch) {
   const out = { ...config };
   if (patch.theme) out.theme = patch.theme;
-  if (patch.logo) out.logo = patch.logo;
+  for (const k of ['logo', 'cableCompany', 'specialCells']) if (patch[k]) out[k] = patch[k];
   if (patch.guide !== undefined) out.guide = patch.guide;
   if (patch.blueHeader) out.blueHeader = patch.blueHeader;
   if (patch.blackStyle) out.blackStyle = patch.blackStyle;
@@ -354,6 +366,8 @@ function startRemote(options) {
         settings: {
           blackStyle: config.blackStyle === 'genre' ? 'genre' : 'gold',
           theme: config.theme || 'silver',
+          specialCells: SPECIAL_CELLS.includes(config.specialCells) ? config.specialCells : 'auto',
+          cableCompany: Object.hasOwn(COBRANDS, config.cableCompany || '') ? config.cableCompany : 'comcast',
           blueHeader: config.blueHeader === 'nownext' ? 'nownext' : 'times',
           logo: config.logo === 'custom' && !(config.logoFile && fs.existsSync(path.join(root, config.logoFile))) ? 'network' : config.logo || 'network',
           guide: typeof config.guide === 'string' ? config.guide.toUpperCase().replace(/\s+/g, '') : '',
@@ -378,8 +392,15 @@ function startRemote(options) {
         themes: THEMES,
         guides: GUIDES,
         scenes: SCENES,
+        cableCompanies: COBRANDS,
         ...options.getStatus(),
       });
+    }
+    const panel = req.method === 'GET' && /^\/cobrand\/([a-z0-9-]+)$/.exec(url.pathname);
+    if (panel) {
+      if (!Object.hasOwn(COBRANDS, panel[1])) return send(res, 404, 'no logo', 'text/plain');
+      return fs.readFile(path.join(__dirname, '..', 'assets', 'images', 'cobrand', `${panel[1]}.webp`),
+        (err, data) => (err ? send(res, 404, 'no logo', 'text/plain') : send(res, 200, data, 'image/webp')));
     }
     if (req.method === 'GET' && url.pathname === '/custom/logo') {
       const config = readJson(configFile, {});

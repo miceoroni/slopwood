@@ -308,6 +308,38 @@ test('screen fonts: every family the styles use exists, and only at the size it 
   assert.deepEqual([...cut.keys()].filter((f) => !used.has(f)), []);
 });
 
+test('special cells: in season, by the original lists or a seasonal word, with their art', () => {
+  const O = require('../lib/occasions');
+  const on = (month, day, extra) => p(new Date(2026, month - 1, day, 20).getTime(), new Date(2026, month - 1, day, 21).getTime(), extra);
+  assert.deepEqual(O.special(on(12, 22, { title: 'Miracle on 34th Street' })), { season: 'christmas' });
+  assert.deepEqual(O.special(on(12, 22, { title: '30 Rock', subTitle: 'Christmas Special' })), { season: 'christmas' });
+  assert.equal(O.special(on(12, 22, { title: '30 Rock', subTitle: 'Pilot' })), null);
+  assert.equal(O.special(on(12, 22, { title: 'Today' })), null, 'marked by episode number only');
+  assert.equal(O.special(on(1, 1, { title: 'Home Alone' })), null);
+  assert.deepEqual(O.special(on(6, 1, { title: 'Home Alone' }), 'christmas'), { season: 'christmas' });
+  assert.equal(O.special(on(12, 22, { title: 'Home Alone' }), 'off'), null);
+  assert.deepEqual(O.special(on(10, 31, { title: 'New Film', categories: ['Movie', 'Horror'] })), { season: 'halloween' });
+  assert.deepEqual(O.special(on(2, 10, { title: 'Casablanca' })), { season: 'oscar' });
+  assert.deepEqual(O.special(on(6, 1, { title: "America's Next Producer" })), { picture: 'next-producer' });
+  const art = path.join(__dirname, '..', 'assets', 'images', 'cells');
+  for (const s of O.SEASONS) for (const w of [1, 2, 3]) assert.ok(fs.existsSync(path.join(art, `${s}_${w}x2.png`)), `${s} ${w}`);
+  const source = fs.readFileSync(path.join(__dirname, '..', 'lib', 'occasions.js'), 'utf8');
+  for (const [, pic] of source.matchAll(/: '([a-z-]+)',/g)) {
+    for (const w of [1, 2]) assert.ok(fs.existsSync(path.join(art, `${pic}_${w}x2.png`)), pic);
+  }
+});
+
+test('cable company logos: a panel for every company, and only known ones are accepted', () => {
+  const R = require('../lib/remote');
+  const companies = require('../lib/cobrands');
+  const files = fs.readdirSync(path.join(__dirname, '..', 'assets', 'images', 'cobrand')).map((f) => f.replace('.webp', ''));
+  assert.deepEqual(files.sort(), Object.keys(companies).sort());
+  assert.deepEqual(R.validateSettings({ logo: 'cable', cableCompany: 'cox', specialCells: 'halloween' }).patch,
+    { logo: 'cable', cableCompany: 'cox', specialCells: 'halloween' });
+  assert.match(R.validateSettings({ cableCompany: '../x' }).error, /cableCompany/);
+  assert.match(R.validateSettings({ specialCells: 'easter' }).error, /specialCells/);
+});
+
 test('weather stays off without a location', () => {
   let called = false;
   const stop = W.startWeather({ lat: null, lon: '' }, () => {}, async () => { called = true; return { ok: true, json: async () => ({}) }; });

@@ -87,6 +87,7 @@ img { display: block; position: absolute; }
 .theme-black .timebar span { top: 0; font-size: 16px; font-family: 'DIN Bold 16', sans-serif; line-height: 18px; color: rgb(187 182 182); }
 .theme-black .timebar .slot { width: 186px; padding-left: 0; }
 .theme-black .timebar .title { left: 162px; width: 558px; padding-left: 0; }
+.theme-black .timebar.copyright .title { width: 536px; white-space: pre; }
 .theme-black .channel { color: rgb(187 182 182); text-align: right; display: flex; align-items: center;
   justify-content: flex-end; padding: 2px 4px 0 20px; white-space: nowrap; overflow: hidden; }
 .theme-black .channel div { position: static; width: auto; }
@@ -96,11 +97,11 @@ img { display: block; position: absolute; }
   font: 18px/17px 'DIN Medium 18', sans-serif; letter-spacing: 1px; }
 .theme-black .cell .lines { max-height: 34px; }
 .theme-black .cell.before .text { left: 17px; }
-.theme-black .cell.after .text { right: 17px; }
+.theme-black .cell.after .text { right: 36px; }
 .theme-black .cell .lines img { height: 20px; margin: -3px 0 -2px; }
 .theme-black .cell .arrow { top: calc(50% - 12px); height: 24px; }
 .theme-black .cell .arrow.left { left: 2px; }
-.theme-black .cell .arrow.right { right: 2px; }
+.theme-black .cell .arrow.right { right: 21px; } /* inside the safe area, as on Pop in January 2016 */
 .theme-black .bar { color: rgb(187 182 182); font-size: 18px; font-family: 'DIN Bold 18', sans-serif; }
 /* Summaries: entries sized by line count like messages; text from x=70 (kids: x=185) */
 .summary { position: relative; width: 720px; display: flex; align-items: center; background: #000 0 0 / 100% 100%; }
@@ -211,6 +212,10 @@ img { display: block; position: absolute; }
 .cellweather .wxbig { width: 100px; height: 68px; }
 .cellweather .wxlittle { width: 64px; height: 47px; margin: 4px 0; }
 
+/* a cable company's panel keeps its own height (116, two of them 129) */
+.logo.cable { background: #000; }
+.logo.cable img { position: static; }
+
 /* uploaded logo: centred on the panel, never larger than it */
 .logo.custom { display: flex; align-items: center; justify-content: center; background: #000; overflow: hidden; }
 .logo.custom img { position: static; max-width: 720px; max-height: 100%; object-fit: contain; }
@@ -218,22 +223,31 @@ img { display: block; position: absolute; }
 
 /* ---- blue: TV Guide Channel's blue grid (hg art; PCTV / Dish / DirecTV packages) ----------------
    Normal: Humanst521 BT bold 19, letter-spacing 1, extrusion 2 2. Grid cells: 236 text with a
-   22,24,26 shadow, centred vertically, 5 padding each side, line-spacing -8. Header: 18, 236,
-   centred. Clock: 18, 236, centred from x=57 ("%#I:%M"; the satellite packages add " ET"). Channel
-   box as silver (DIN Black 20 call letters over DIN Bold 19 number, 36 grey, from x=57). */
+   22,24,26 shadow, centred vertically, 5 padding each side, line-spacing -8. Header and clock: 18,
+   236. The rest is measured on a recording of the cable version (Tampa, May 2004): titles centred
+   near the middle of the whole bar; the channel box keeps its size at the top of a taller row, with
+   the number in Zurich Condensed over the call letters in Windows' Arial Bold. */
 .theme-blue #guide { background: var(--grid-background) 0 0; }
-.theme-blue #clock { left: 57px; top: 0; width: 91px; text-align: center; color: rgb(236 236 236);
+.theme-blue #clock { left: 58px; top: 0; width: 91px; text-align: center; color: rgb(236 236 236);
   text-shadow: 2px 2px 0 rgb(22 24 26); font: 18px/24px 'Humanist 521 18', sans-serif; letter-spacing: 1px; }
 .theme-blue.nownext #clock { left: 0; width: 148px; }
 .theme-blue .timebar span { top: 0; color: rgb(236 236 236); font: 18px/24px 'Humanist 521 18', sans-serif; letter-spacing: 1px; }
-.theme-blue .timebar .slot { padding-left: 20px; }
-.theme-blue .timebar .title { font-size: 19px; font-family: 'Humanist 521 19', sans-serif; }
+.theme-blue .timebar .slot { padding-left: 26px; }
+/* the cable bar and its dividers sat 3 lines further right than the cells' edges */
+.theme-blue:not(.nownext) .timebar .fill { left: 151px; }
+.theme-blue:not(.nownext) #clockbox, .theme-blue:not(.nownext) .timebar .corner { width: 151px; background-size: 100% 100%; }
+.theme-blue .timebar .title, .theme-blue .timebar.weatherbar .title { left: 148px; width: 416px; padding: 0; overflow: visible; }
+.theme-blue .channel { background-size: 148px min(48px, 100%); background-repeat: no-repeat; }
+.theme-blue .channel div { left: 59px; }
+.theme-blue .channel .number { top: 3px; font: 20px/20px 'Zurich Bold Cn 20', sans-serif; letter-spacing: 1px; }
+.theme-blue .channel .name { top: 21px; font: 17px/20px 'Swiss Bold 17', sans-serif; }
 .theme-blue .cell .text { left: 5px; right: 5px; top: 0; bottom: 0; display: flex; align-items: center; color: rgb(236 236 236);
   font: 19px/20px 'Humanist 521 19', sans-serif; letter-spacing: 1px; }
 .theme-blue .cell.before .text { left: 20px; }
 .theme-blue .cell.after .text { right: 18px; }
 .theme-blue .cell .lines { width: 100%; }
-.theme-blue .bar { font: 19px/22px 'Humanist 521 19', sans-serif; color: rgb(236 236 236); letter-spacing: 1px; }
+.theme-blue .bar { font: 19px/22px 'Humanist 521 19', sans-serif; color: rgb(236 236 236); letter-spacing: 1px; padding-left: 8px; }
+.theme-blue .bar.footer { font: 18px/22px 'Humanist 521 18', sans-serif; padding-left: 4px; }
 .theme-blue .message .text { font: 19px/20px 'Humanist 521 19', sans-serif; letter-spacing: 1px; }
 .theme-blue .summary .text { padding: 0 65px 0 70px; font: 19px/20px 'Humanist 521 19', sans-serif; letter-spacing: 1px; }
 .theme-blue .summary .run { color: #fae94b !important; }
@@ -241,11 +255,12 @@ img { display: block; position: absolute; }
 .blueweather { height: 120px; background: no-repeat 0 0; }
 .blueweather > div { position: absolute; color: rgb(236 236 236); text-shadow: 2px 2px 0 rgb(22 24 26);
   font: 18px/20px 'Humanist 521 18', sans-serif; letter-spacing: 1px; }
-.blueweather .wxbox { top: 13px; height: 107px; display: flex; flex-direction: column; align-items: center; }
-.blueweather .wxicon { position: static; max-width: 80px; max-height: 60px; margin-top: 2px; }
-.blueweather .wxtemp { font-size: 18px; font-family: 'Humanist 521 18', sans-serif; }
-.blueweather .wxplace { left: 166px; top: 4px; width: 182px; height: 112px; display: flex; flex-direction: column;
-  justify-content: center; text-align: right; font-size: 19px; font-family: 'Humanist 521 19', sans-serif; line-height: 22px; }
+.blueweather .wxbox { top: 0; width: 100px; height: 120px; text-align: center; }
+.blueweather .wxbox div { position: absolute; left: 0; width: 100%; }
+.blueweather .wxname { top: 3px; }
+.blueweather .wxtemp { top: 96px; }
+.blueweather .wxicon { position: absolute; left: 5px; top: 22px; width: 88px; height: 74px; margin: 0; }
+.blueweather .wxplace { left: 148px; top: 42px; width: 200px; text-align: right; white-space: nowrap; word-spacing: -5px; }
 /* blue summaries: 670-wide art with its bar from x=60, on the steel-blue background */
 .theme-blue .summary, .theme-blue .message, .theme-blue .summarybar { background-color: transparent; }
 .theme-blue .summary { background-size: 670px 100%; background-repeat: no-repeat; }
@@ -279,7 +294,7 @@ body.enhanced #video-status { left: 110px; width: 500px; }
 
 /* Silver geometry from the same capture: programme text a line higher, 12px clear on the right
    (so "The Waterboy" wraps after "The" in one slot), arrow cells' text from x 20 with the arrow at 4,
-   call letters not tightened, the clock a line lower. Blue shares silver's channel box style. */
+   call letters not tightened, the clock a line lower. */
 .theme-silver .cell .text { transform: translateY(-1px); right: 12px; }
 .theme-silver .cell.after .text { right: 19px; }
 .theme-silver .cell.before .text { left: 20px; }
@@ -288,7 +303,7 @@ body.enhanced #video-status { left: 110px; width: 500px; }
 .theme-silver .channel div { margin-top: 1px; }
 /* the header's shadow is black; the cells' is 22,24,26 */
 .theme-silver .timebar span { text-shadow: 2px 2px 0 #000; }
-.theme-silver .channel div, .theme-blue .channel div { letter-spacing: 0; }
+.theme-silver .channel div, .theme-blue .channel .name { letter-spacing: 0; }
 .theme-silver #clock { top: 3px; }
 
 

@@ -184,6 +184,8 @@ function renderScroll() {
   showScrollMode();
 }
 
+const previewCable = () => { $('cable-preview').src = `/cobrand/${$('cable-company').value}`; };
+
 function renderSettings() {
   const { video, weather, theme } = state.settings;
   $('black-style').value = state.settings.blackStyle || 'gold';
@@ -219,6 +221,10 @@ function renderSettings() {
   const logo = state.settings.logo || 'network';
   const radio = document.querySelector(`input[name=logo][value="${logo}"]`);
   if (radio) radio.checked = true;
+  $('special-cells').value = state.settings.specialCells;
+  $('cable-company').replaceChildren(...Object.entries(state.cableCompanies).map(([id, name]) => new Option(name, id)));
+  $('cable-company').value = state.settings.cableCompany;
+  previewCable();
   $('logo-custom').disabled = !state.settings.hasCustomLogo;
   $('logo-preview').classList.toggle('d-none', !state.settings.hasCustomLogo);
   $('logo-empty').classList.toggle('d-none', !!state.settings.hasCustomLogo);
@@ -333,7 +339,7 @@ $('theme-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const picked = document.querySelector('input[name=theme]:checked');
   if (picked) {
-    save('Theme', { theme: picked.value, blueHeader: $('blue-header').value, blackStyle: $('black-style').value },
+    save('Theme', { theme: picked.value, blueHeader: $('blue-header').value, blackStyle: $('black-style').value, specialCells: $('special-cells').value },
       `Theme set to ${(THEME_INFO[picked.value] || [picked.value])[0]}`);
   }
 });
@@ -369,8 +375,9 @@ $('layout-form').addEventListener('submit', (e) => {
 $('logo-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const picked = document.querySelector('input[name=logo]:checked');
-  if (picked) save('Logo', { logo: picked.value }, 'Logo choice saved');
+  if (picked) save('Logo', { logo: picked.value, cableCompany: $('cable-company').value }, 'Logo choice saved');
 });
+$('cable-company').addEventListener('change', () => { $('logo-cable').checked = true; previewCable(); });
 $('logo-file').addEventListener('change', async () => {
   const file = $('logo-file').files[0];
   if (!file) return;

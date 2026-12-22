@@ -135,8 +135,8 @@ lets you:
   `pauses.seconds`). For paging you set the seconds per page;
 - switch **scenes** on and off: each summary, banner and station-break piece. This writes
   `disable`; scenes that the current theme doesn't have are greyed;
-- choose the **station-break logo**: the built-in TV Guide Network or Pop logo, your own uploaded
-  image, or none. Uploads can be PNG (transparency works), JPEG, GIF or WebP, up to 2 MB, and are
+- choose the **station-break logo**: the built-in TV Guide Network or Pop logo, one of 176 cable
+  companies' panels, your own uploaded image, or none. Uploads can be PNG (transparency works), JPEG, GIF or WebP, up to 2 MB, and are
   saved as `custom/logo.*`. The image is centred on the logo panel and scaled down to fit it: 116
   lines tall in silver, 190 in yellow (on its tan panel), and 90 in black, which gets a logo panel
   only when you upload one;
@@ -171,7 +171,9 @@ once after updating.
 the same database: 720x366 video, an 18-line header and two 36-line rows in DIN Medium, flat black
 cells with no genre colours, and its own grey badges. Its sizes, fonts and colours come from the
 database's `GRID SCROLLING118` layout. The clock ("3:11pm"), the plain "3:00" time slots and the
-channel names' spacing follow Pop as it aired in April 2016.
+channel names' spacing follow Pop as it aired in April 2016. A recording from January 2016 gave the
+arrows' place, and the station break: the `footer` line takes over the header, above the Pop logo
+(`"logo": "pop"`).
 
 Set `"blackStyle": "genre"` for the other black grid in that database: `GRID366` of the Channel OSG
 package, last changed in January 2012. The remote page has the same switch under Theme.
@@ -189,17 +191,20 @@ blue packages in the guide database: PCTV for cable, and Dish and DirecTV for sa
 - **Layout:** the grid's rectangle is `[0,252,720,484]`, with a 24-line header and 47-line cells.
 - **Cells:** dark navy, purple for movies and PPV, green for sports, blue for family. The text is
   white with a dark shadow, centred in the cell.
-- **Channel boxes:** DIN, on light steel blue.
+- **Channel boxes:** the number over the call letters, on light steel blue. The box keeps its size at
+  the top of a taller row.
 - **Cell text:** title, rating, "(8:15 pm)" for off-the-half-hour starts, then year, actors, HD, CC
   and running time.
-- **Weather:** the satellite weather scene, "Today" plus "3-Day Forecast" with the *_sponsor icons.
+- **Weather:** "Today" and "3-Day Forecast", with the `*_hybrid` icons and temperatures.
+- **Checked on air:** the clock with seconds, the channel boxes, the header titles and the weather
+  follow a recording of the cable version (Tampa, May 2004).
 - **Header:** set `"blueHeader": "nownext"` for the satellite header. Its bar has "Now / Next /
   Later" in place of times, and the clock reads "4:05 ET". The remote page has the same switch
   under Theme.
 - **Font:** Humanist 521 BT Bold, the blue packages' own font (`assets/fonts/humanist521-bold.otf`).
 - **Headers:** "You're watching", the summary tabs and weather sit on
   `hgnd_tab_header_timebox_full_sl`, the same bar as the time slots without the half-hour dividers.
-- **Logo:** the station-break logo is the TV Guide Network panel unless you upload your own.
+- **Logo:** the station-break logo is the TV Guide Network panel unless you choose another.
 - **Extra scenes from the satellite packages:** what's coming up on one channel, the sponsored
   group, an events panel, the website promo and Programación en Español.
 
@@ -416,7 +421,8 @@ out until it can.
 ## Station break
 
 After the last channel (and any summary or banner, and the weather) the grid scrolls through: the `footer` line, the red banner, the logo, the
-time slots again and the date (the black theme has no logo panel). As in the 2009 captures, each red bar pushes the header's red part up
+time slots again and the date (the black theme has a logo panel only for Pop, a cable company or an
+uploaded logo, and its `footer` line comes after the banner). As in the 2009 captures, each red bar pushes the header's red part up
 as it arrives and then becomes the header; the clock box stays put.
 
 ## Settings (`config.json`, restart to apply)
@@ -436,7 +442,9 @@ as it arrives and then becomes the header; the clock box stays put.
 | `scrollSpeed` | native pixels per second |
 | `pageSeconds` | how long each page stays up |
 | `remote` | the web page, see Remote control |
-| `logo` | `network` (TV Guide Network banner), `pop`, `custom` (the image uploaded from the remote page, `logoFile`) or `none`; change `message` to match |
+| `logo` | `network` (TV Guide Network banner), `pop`, `cable` (a cable company's panel, see `cableCompany`), `custom` (the image uploaded from the remote page, `logoFile`) or `none`; change `message` to match |
+| `cableCompany` | which panel `"logo": "cable"` shows: an id from `lib/cobrands.js`, such as `comcast`, `cox` or `brighthouse`. The panels are TV Guide Network's own from 2008, with the company's logo beside the network's |
+| `specialCells` | `auto` (default), `off`, or `christmas`, `halloween`, `oscar`, `finale` or `shark` to have that one all year. See Special cells |
 | `message` | text of the red "You're watching" banner in the station break; `""` leaves it out |
 | `footer` | grey line just before the banner. `@year` becomes the year, so the original's stored line is `"Copyright © @year  Pop Media Networks, LLC"`; `""` leaves it out |
 
@@ -471,7 +479,27 @@ differently, so `assets/fonts/screen` holds each typeface already fitted at each
 
 The gaps between title, rating, year and actors follow the stored templates. Silver was checked
 against the Tulsa card's own output, yellow against on-air captures and black against stills of Pop
-in April 2016; blue follows the same rules, with no clean capture to check it against.
+in January and April 2016, and blue against stills of a recording from May 2004. Blue's call letters
+were in Windows' Arial Bold, which can't be shipped: Liberation Sans Bold, made to the same widths,
+stands in for it.
+
+## Special cells
+
+In silver and blue, some programmes get a cell of their own, as TV Guide Network did from 2007 to
+2010 (`lib/occasions.js`):
+
+| Cells | When | Which programmes |
+|---|---|---|
+| `christmas`: snow | December | the 757 programmes the original marked in 2007 and 2008, and any with a holiday word in the title, episode or category |
+| `halloween`: cobwebs | October 17-31 | the 901 marked programmes, and any with words such as "haunted", or in the category horror |
+| `oscar`: gold | February 1 to March 8 | the 216 marked Oscar winners, and Academy Awards shows |
+| `finale`: flames | April 16 to May 25 | the marked finales, and any called a season or series finale |
+| `shark`: a fin | July and August | anything with "shark" in the title. The art was in the files but no rule for it, so this one is ours |
+| a picture of the show | always | 20 promoted shows, such as "Idol Tonight" and "The Closer", when they fill one or two half hours |
+
+The lists, dates and rule come from the original's database (`cel_gridcell_*`, `usp_gridcell_update`);
+the word matching is added so that today's listings get the cells too. `specialCells` turns them off
+or keeps one all year, and the remote page has the same choice under Theme.
 
 ## Not reproduced
 

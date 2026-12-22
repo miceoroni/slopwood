@@ -9,6 +9,7 @@ const { readMessages } = require('./lib/messages');
 const { startRemote } = require('./lib/remote');
 const { startXmltvPull, installXmltv } = require('./lib/listings');
 const { grabZap2it } = require('./lib/zap2it');
+const COBRANDS = require('./lib/cobrands');
 
 const ROOT = __dirname;
 const XMLTV = path.join(ROOT, 'xmltv.xml');
@@ -160,6 +161,10 @@ function createWindow() {
  * leave an empty panel in the station break: use the built-in logo instead and say why.
  */
 function withLogo(c) {
+  if (c.logo === 'cable' && !Object.hasOwn(COBRANDS, c.cableCompany || '')) {
+    console.warn(`logo: no cable company called "${c.cableCompany || ''}" in lib/cobrands.js; showing the built-in logo.`);
+    return { ...c, logo: 'network' };
+  }
   if (c.logo !== 'custom') return c;
   const file = c.logoFile && path.join(ROOT, c.logoFile);
   if (file && file.startsWith(path.join(ROOT, 'custom')) && fs.existsSync(file)) return c;
@@ -187,7 +192,8 @@ function startRemoteControl() {
     }),
     onSettings: (next, patch) => {
       config = next;
-      if (patch.blackStyle) patch = { ...patch, theme: next.theme || 'silver' }; // a look of its own: restarts like a theme
+      // parts of the look: they restart the guide as a theme does
+      if (patch.blackStyle || patch.cableCompany || patch.specialCells) patch = { ...patch, theme: next.theme || 'silver' };
       if (patch.weather) restartWeather();
       if (patch.xmltv) restartPull();
       if (patch.zap2it) restartZap2it();

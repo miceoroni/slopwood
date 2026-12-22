@@ -31,6 +31,7 @@ SIZES = {
     'Humanist 777': ('humanist777-bold.ttf', [19, 20, 21, 22]),
     'Humanist 521': ('humanist521-bold.otf', [18, 19, 21]),
     'Zurich Bold Cn': ('zurich-bold-condensed.ttf', [17, 20]),
+    'Swiss Bold': ('liberation-sans-bold.ttf', [17]),  # stands in for Windows' Arial Bold
 }
 UNIT = 64  # FreeType's fitted outlines are in 64ths of a pixel; keep them exact
 

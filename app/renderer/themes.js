@@ -9,10 +9,11 @@
 //           That package carries no database, so sizes come from the artwork itself (34-line header,
 //           62-line rows, a 145-line channel column, 175-line half hours) and from on-air captures:
 //           video [0,0,720,252] (the package's 720x252 insertion art), grid from line 252.
-/* exported THEMES */
+/* exported THEMES, clockTime */
 /* global Layout */
 // yellow: programmes, summaries and messages on yellow art take black text and black badges
 const dark = (kind) => !kind || kind === 'family' || kind === 'plain';
+const clockTime = (t) => { const d = new Date(t); return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const THEMES = {
   silver: {
     videoHeight: 240,
@@ -29,6 +30,7 @@ const THEMES = {
     summaries: ['movies', 'sports', 'kids', 'hdtv', 'hotlist', 'plex', 'ppv', 'specials', 'ondemand', 'hotlistBanner',
       'familyBanner', 'moviePicks', 'sportsBanner', 'tvguideBanner', 'group', 'events', 'promo', 'espanol'],
     logo: true,          // the logo panel in the station break
+    specialCells: true,  // seasonal and promoted-show cells (lib/occasions.js)
     logoHeight: 116,
     clock: (t) => `${Layout.shortTime(t)}m`,
     images: {
@@ -72,6 +74,7 @@ const THEMES = {
     summaries: ['movies'], // the only summary scene in the Gold package
     logo: false,
     logoHeight: 90,
+    copyrightTab: true,  // Pop, January 2016: the copyright line takes over the header, above the logo
     // "3:11pm" over plain "3:00" slots, as on Pop in April 2016 (the stored clock-format is "%#I:%M")
     clock: (t) => `${Layout.shortTime(t)}m`,
     slotLabel: (t) => Layout.shortTime(t).slice(0, -1),
@@ -109,6 +112,7 @@ const THEMES = {
       summaries: ['movies', 'group', 'promo'],
       logo: true,
       logoHeight: 72,
+      copyrightTab: false,
       images: {
         channel: 'bg_channel_box_fixed.png',
         // bg_movies_expanded_program_3x2 and 3x3 were left plain black, unlike the taller movie art
@@ -129,7 +133,8 @@ const THEMES = {
   // TV Guide Channel's blue grid (c. 2004-2007): the "hg" art set, styled as the guide database's
   // PCTV, Dish and DirecTV packages: GRID [0,252,720,484], 24-line header with the clock in
   // [0,0,148,24], 47-line cells, white Humanist 521 Bold 19 text with a 22,24,26 shadow centred
-  // in the cell, DIN channel boxes on light steel blue. blueHeader "nownext" gives the satellite
+  // in the cell. The clock's seconds, the channel boxes and the header and weather text follow a
+  // recording of the cable version (Tampa, May 2004). blueHeader "nownext" gives the satellite
   // (Dish/DirecTV) header: "Now / Next / Later" baked into the bar and the clock in ET.
   blue: {
     videoHeight: 252,
@@ -154,8 +159,10 @@ const THEMES = {
     summaries: ['movies', 'sports', 'kids', 'hdtv', 'plex', 'ppv', 'ondemand', 'source', 'group', 'events', 'promo', 'espanol'],
     titles: { plex: 'Movies on Digital Cable' }, // DigitalPlexHeader
     logo: true,
+    specialCells: true,
     logoHeight: 116,
-    clock: (t) => { const d = new Date(t); return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`; },
+    weatherTitle: 'Local Weather',
+    clock: (t) => `${clockTime(t)}:${String(new Date(t).getSeconds()).padStart(2, '0')}`,
     images: {
       timebar: 'hgnd_tab_header_timebox_full.png',
       // every other header ("You're watching", weather, summary tabs) on the same bar without the
@@ -218,8 +225,8 @@ const THEMES = {
     logo: true,
     logoHeight: 190,
     // on air: a running clock with seconds ("10:51:36") and slots as "11:00 PM"
-    clock: (t) => { const d = new Date(t); return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; },
-    slotLabel: (t) => { const d = new Date(t); return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`; },
+    clock: (t) => `${clockTime(t)}:${String(new Date(t).getSeconds()).padStart(2, '0')}`,
+    slotLabel: (t) => `${clockTime(t)} ${new Date(t).getHours() < 12 ? 'AM' : 'PM'}`,
     images: {
       timebar: 'psnd_header_timebox_full.png', // the one with half-hour dividers
       // summary, weather and logo headers use the "_sl" bar (the Gold package's *Header styles)
