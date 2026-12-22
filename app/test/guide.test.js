@@ -443,3 +443,25 @@ test('blue theme: art exists and the cell templates follow the hg packages', () 
   assert.ok(L.blueCellText({ programme: p, span: L.SLOTS }).includes('Couriers.'));
   assert.ok(!parts.some((x) => x.badge === 'air_type_new.png'));
 });
+
+test('remote control: settings and listings go to the data folder when there is one', async () => {
+  const R = require('../lib/remote');
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-data-'));
+  const root = path.join(__dirname, '..');
+  const before = fs.readFileSync(path.join(root, 'config.json'), 'utf8');
+  fs.writeFileSync(path.join(data, 'config.json'), '{"theme":"silver"}');
+  const port = 18000 + (process.pid % 2000);
+  const stop = R.startRemote({ root, data, port, host: '127.0.0.1', getStatus: () => ({ status: {}, channels: [] }), onSettings: () => {} });
+  try {
+    await new Promise((done) => setTimeout(done, 100));
+    const headers = { 'Content-Type': 'application/json', 'X-Requested-With': 'hollywood' };
+    const res = await fetch(`http://127.0.0.1:${port}/api/settings`, { method: 'POST', headers, body: '{"theme":"blue"}' });
+    assert.equal(res.status, 200);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(data, 'config.json'), 'utf8')).theme, 'blue');
+    assert.equal(fs.readFileSync(path.join(root, 'config.json'), 'utf8'), before);
+    assert.equal((await fetch(`http://127.0.0.1:${port}/`)).status, 200); // the page itself still comes from the app folder
+  } finally {
+    stop();
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+});
