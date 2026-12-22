@@ -352,9 +352,9 @@ function startRemote(options) {
       const config = readJson(configFile, {});
       return send(res, 200, {
         settings: {
+          blackStyle: config.blackStyle === 'genre' ? 'genre' : 'gold',
           theme: config.theme || 'silver',
           blueHeader: config.blueHeader === 'nownext' ? 'nownext' : 'times',
-          blackStyle: config.blackStyle === 'genre' ? 'genre' : 'gold',
           logo: config.logo === 'custom' && !(config.logoFile && fs.existsSync(path.join(root, config.logoFile))) ? 'network' : config.logo || 'network',
           guide: typeof config.guide === 'string' ? config.guide.toUpperCase().replace(/\s+/g, '') : '',
           customGuide: !!config.guide && typeof config.guide === 'object',

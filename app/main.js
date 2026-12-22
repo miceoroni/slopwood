@@ -187,11 +187,12 @@ function startRemoteControl() {
     }),
     onSettings: (next, patch) => {
       config = next;
+      if (patch.blackStyle) patch = { ...patch, theme: next.theme || 'silver' }; // a look of its own: restarts like a theme
       if (patch.weather) restartWeather();
       if (patch.xmltv) restartPull();
       if (patch.zap2it) restartZap2it();
       // theme and input are read when the page starts: start it again (it restarts the video)
-      if ((patch.theme || patch.video || patch.logo || patch.guide !== undefined || patch.disable || patch.blueHeader || patch.blackStyle
+      if ((patch.theme || patch.video || patch.logo || patch.guide !== undefined || patch.disable || patch.blueHeader
         || patch.scrollMode || patch.scrollSpeed || patch.pageSeconds || patch.pauses) && win && !win.isDestroyed()) win.reload();
     },
     onListings: (status) => { lastFetch = status; },
