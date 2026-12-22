@@ -28,10 +28,12 @@ const { parseMessages } = require('./messages');
 const { searchPlaces } = require('./geocode');
 const { installXmltv } = require('./listings');
 const { findProviders } = require('./zap2it');
+const FieldClock = require('./fieldclock');
 
 const MAX_XMLTV = 100 * 1024 * 1024; // as sent (gzip makes this go much further)
 
 const THEMES = ['silver', 'black', 'yellow', 'blue'];
+const SCROLL_MODES = ['continuous', 'tulsa', 'page'];
 const FITS = ['cover', 'contain', 'stretch', 'original'];
 const LOGOS = ['network', 'pop', 'custom', 'none'];
 // Guide sizes ("grid acts" in the original database), [top, bottom] lines; see renderer/guide.js
@@ -88,7 +90,7 @@ function validateSettings(body) {
     patch.theme = body.theme;
   }
   if (body.scrollMode !== undefined) {
-    if (!['continuous', 'page'].includes(body.scrollMode)) return { error: 'scrollMode must be continuous or page' };
+    if (!SCROLL_MODES.includes(body.scrollMode)) return { error: `scrollMode must be one of ${SCROLL_MODES.join(', ')}` };
     patch.scrollMode = body.scrollMode;
   }
   for (const [k, lo, hi] of [['scrollSpeed', 5, 120], ['pageSeconds', 2, 60]]) {
@@ -96,6 +98,16 @@ function validateSettings(body) {
     const n = Number(body[k]);
     if (!Number.isFinite(n) || n < lo || n > hi) return { error: `${k} must be ${lo} to ${hi}` };
     patch[k] = Math.round(n * 10) / 10;
+  }
+  if (body.tulsa !== undefined) {
+    const tulsa = {};
+    for (const [k, [lo, hi]] of Object.entries(FieldClock.LIMITS)) {
+      if ((body.tulsa || {})[k] === undefined) continue;
+      const n = Number(body.tulsa[k]);
+      if (!Number.isInteger(n) || n < lo || n > hi) return { error: `tulsa.${k} must be a whole number, ${lo} to ${hi}` };
+      tulsa[k] = n;
+    }
+    patch.tulsa = tulsa;
   }
   if (body.pauses !== undefined) {
     const p = body.pauses || {};
@@ -219,6 +231,7 @@ function mergeSettings(config, patch) {
   if (patch.guide !== undefined) out.guide = patch.guide;
   if (patch.blueHeader) out.blueHeader = patch.blueHeader;
   for (const k of ['scrollMode', 'scrollSpeed', 'pageSeconds']) if (patch[k] !== undefined) out[k] = patch[k];
+  if (patch.tulsa) out.tulsa = { ...(config.tulsa || {}), ...patch.tulsa };
   if (patch.pauses) out.pauses = { ...(config.pauses || {}), ...patch.pauses };
   if (patch.disable) out.disable = patch.disable;
   if (patch.video) out.video = { ...(config.video || {}), ...patch.video };
@@ -351,8 +364,9 @@ function startRemote(options) {
           guide: typeof config.guide === 'string' ? config.guide.toUpperCase().replace(/\s+/g, '') : '',
           customGuide: !!config.guide && typeof config.guide === 'object',
           disable: Array.isArray(config.disable) ? config.disable : [],
-          scrollMode: config.scrollMode === 'page' ? 'page' : 'continuous',
+          scrollMode: SCROLL_MODES.includes(config.scrollMode) ? config.scrollMode : 'continuous',
           scrollSpeed: config.scrollSpeed || 22,
+          tulsa: { ...FieldClock.DEFAULTS, ...(config.tulsa || {}) },
           pageSeconds: config.pageSeconds || 7,
           pauses: { seconds: 3, everyRows: 0, eachRow: false, expandedRows: false, messages: false, weather: true, logo: true, ...(config.pauses || {}) },
           hasCustomLogo: !!config.logoFile && fs.existsSync(path.join(root, config.logoFile)),

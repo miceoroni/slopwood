@@ -372,6 +372,39 @@ test('remote control: scrolling or paging, and pausing every few rows', () => {
     { promo: 2, headerChange: { movies: true }, everyRows: 3 });
 });
 
+test('Tulsa scrolling: whole lines every so many fields', () => {
+  const F = require('../lib/fieldclock');
+  const moves = (step, hz, frames) => {
+    const clock = F.create(step);
+    return Array.from({ length: frames }, () => clock.advance(1 / hz));
+  };
+  assert.deepEqual(moves({ lines: 1, fields: 3 }, 60, 9), [0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  assert.deepEqual(moves({ lines: 2, fields: 2 }, 60, 4), [0, 2, 0, 2]);
+  // no beat against the field rate: a minute of 60 Hz frames never stretches or shortens a step
+  assert.ok(moves({ lines: 1, fields: 3 }, 60, 3600).every((n, i) => n === (i % 3 === 2 ? 1 : 0)));
+  // other refresh rates keep the speed and still move whole lines
+  for (const hz of [50, 75, 120, 144, 165, 240]) {
+    const all = moves({ lines: 1, fields: 3 }, hz, hz * 60);
+    assert.ok(all.every(Number.isInteger));
+    assert.ok(Math.abs(all.reduce((a, b) => a + b, 0) / 60 - 19.98) < 0.2, `${hz} Hz`);
+  }
+  // a dropped frame catches up; a pause starts a full step again
+  const clock = F.create();
+  assert.equal(clock.advance(4 / 60), 1);
+  clock.reset();
+  assert.deepEqual([1, 2, 3].map(() => clock.advance(1 / 60)), [0, 0, 1]);
+  assert.deepEqual(moves({ lines: 0, fields: 'x' }, 60, 3), [0, 0, 1]); // bad values fall back
+});
+
+test('remote control: Tulsa scrolling', () => {
+  const R = require('../lib/remote');
+  assert.deepEqual(R.validateSettings({ scrollMode: 'tulsa', tulsa: { lines: '1', fields: 4 } }).patch,
+    { scrollMode: 'tulsa', tulsa: { lines: 1, fields: 4 } });
+  assert.match(R.validateSettings({ tulsa: { fields: 0 } }).error, /tulsa\.fields/);
+  assert.match(R.validateSettings({ tulsa: { lines: 1.5 } }).error, /tulsa\.lines/);
+  assert.deepEqual(R.mergeSettings({ tulsa: { lines: 1, fields: 3 } }, { tulsa: { fields: 2 } }).tulsa, { lines: 1, fields: 2 });
+});
+
 test('yellow (Gold) cell text: start time first, movie details, no NEW or HD', () => {
   const at = (h, m) => Date.UTC(2026, 11, 21, h, m) + new Date(Date.UTC(2026, 11, 21)).getTimezoneOffset() * 60000;
   const movie = { title: 'Crossing', start: at(20, 15), stop: at(22, 15), rating: 'R', year: '2000', actors: ['A B', 'C D', 'E F'],

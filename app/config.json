@@ -3,6 +3,10 @@
   "guide": "",
   "scrollMode": "continuous",
   "scrollSpeed": 22,
+  "tulsa": {
+    "lines": 1,
+    "fields": 3
+  },
   "pageSeconds": 7,
   "pauses": {
     "seconds": 3,

@@ -122,11 +122,27 @@
             <div class="btn-group mb-3" role="group" aria-label="Scroll mode">
               <input type="radio" class="btn-check" name="scrollMode" id="mode-continuous" value="continuous">
               <label class="btn btn-outline-primary" for="mode-continuous">Scrolling</label>
+              <input type="radio" class="btn-check" name="scrollMode" id="mode-tulsa" value="tulsa">
+              <label class="btn btn-outline-primary" for="mode-tulsa">Tulsa scrolling</label>
               <input type="radio" class="btn-check" name="scrollMode" id="mode-page" value="page">
               <label class="btn btn-outline-primary" for="mode-page">Paging</label>
             </div>
             <div class="row g-3" id="scroll-opts">
-              <div class="col-sm-6 col-lg-3">
+              <div class="col-sm-6 col-lg-3 d-none" id="tulsa-opts">
+                <div class="form-label">Step (as on the Tulsa card)</div>
+                <div class="input-group">
+                  <input class="form-control" type="number" min="1" max="8" step="1" id="tulsa-lines" aria-label="Lines per step">
+                  <span class="input-group-text">lines</span>
+                </div>
+                <div class="input-group mt-1">
+                  <span class="input-group-text">every</span>
+                  <input class="form-control" type="number" min="1" max="60" step="1" id="tulsa-fields" aria-label="Fields per step">
+                  <span class="input-group-text">fields</span>
+                </div>
+                <div class="form-text"><span id="tulsa-rate"></span> 1 every 3 matches the 2009 US capture, 1 every 4 the
+                  Mexican one, 1 every 2 the card's own demo.</div>
+              </div>
+              <div class="col-sm-6 col-lg-3" id="speed-opts">
                 <label class="form-label" for="scroll-speed">Speed (lines a second)</label>
                 <input class="form-control" type="number" min="5" max="120" step="1" id="scroll-speed">
                 <div class="form-text">22 matches the 2009 captures.</div>

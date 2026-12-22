@@ -130,7 +130,7 @@ lets you:
 - pick the **theme**;
 - set the **guide size**: any of the GRID sizes in the table under Guide height, or the theme's
   default. A small preview shows where the video and the guide go;
-- switch between **scrolling and paging**. For scrolling you set the speed and the pauses, including
+- switch between **scrolling, Tulsa scrolling and paging**. For either kind of scrolling you set the speed and the pauses, including
   **pause every N rows** (`pauses.everyRows`, counted from the top of the lineup, for
   `pauses.seconds`). For paging you set the seconds per page;
 - switch **scenes** on and off: each summary, banner and station-break piece. This writes
@@ -218,6 +218,23 @@ What it shows:
 - The station break ends on its TV Guide Channel logo panel.
 - With the shipped default banner text it says "You're watching TV Guide Channel".
 - No NEW or HD badges, since that art didn't exist yet.
+
+## Tulsa scrolling
+
+`"scrollMode": "tulsa"` scrolls the way the STB Tulsa card did in the original machines. The card moved
+the picture in hardware by whole lines, counted in NTSC fields (59.94 a second), and held it still in
+between. `continuous` instead moves a fraction of a line on every frame.
+
+| `tulsa` | Lines a second | Source |
+|---|---|---|
+| `{ "lines": 1, "fields": 3 }` | 20.0 | default; measured in the 2009 US capture |
+| `{ "lines": 1, "fields": 4 }` | 15.0 | the Mexican capture, and `EVD_scroll_speed = 4` in the database |
+| `{ "lines": 1, "fields": 2 }` | 30.0 | the Prevue demo in the card's SDK |
+| `{ "lines": 1, "fields": 8 }` | 7.5 | `FULL_scroll_speed = 8`, for GRID FullScroll |
+
+`lines` is the card's `lScrollPixelsPerStep` (1 to 8 here) and `fields` its `dwScrollVerticalsPerStep`
+(1 to 60 here). On a 60 Hz screen each frame counts as one field, so every step lasts the same number
+of frames. The scroll pauses below work in this mode too.
 
 ## Scroll pauses
 
@@ -399,8 +416,9 @@ as it arrives and then becomes the header; the clock box stays put.
 | `video.letterbox` | `true` (default): show the feed as the original's letterbox, cropping a 4:3 feed to its widescreen band (lines 60-410, from the guide's LetterboxOverlay art) and fitting it in the window with black around it, as on air in 2018. A widescreen feed is fitted whole. `false` uses `video.fit` |
 | `video.enhanced` | `false` (default). `true` is the Tulsa card's "Enhanced Scroll" display: the picture is narrowed to the 500-pixel window at x 110-609 between the grey side bars of `hg_enhanced_bars_b.png`, as in a QEMU capture of the real card. Works with any theme |
 | `video.volume` | 0 to 1 |
-| `scrollMode` | `continuous` (smooth scroll) or `page` (3-row cuts, as in the software demo) |
-| `scrollSpeed` | native pixels per second |
+| `scrollMode` | `continuous` (smooth scroll), `tulsa` (whole-line steps, see Tulsa scrolling) or `page` (3-row cuts, as in the software demo) |
+| `scrollSpeed` | native pixels per second (`continuous` only) |
+| `tulsa` | `{ "lines": 1, "fields": 3 }`: the step for `scrollMode` `tulsa` |
 | `pageSeconds` | how long each page stays up |
 | `remote` | the web page, see Remote control |
 | `logo` | `network` (TV Guide Network banner), `pop`, `custom` (the image uploaded from the remote page, `logoFile`) or `none`; change `message` to match |
