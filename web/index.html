@@ -461,8 +461,9 @@
             <div class="form-text">US locations only (weather.gov). Pick a search result to fill these in, or type coordinates. Clear both numbers to turn the weather off.</div>
             <label class="form-label mt-4" for="weather-panel">Sponsor</label>
             <select class="form-select" id="weather-panel" style="max-width:320px"></select>
-            <div class="form-text">Silver and black themes. The yellow and blue grids have a weather panel of their own, without a sponsor.</div>
-            <img id="weather-preview" alt="The sponsor's weather panel" class="rounded mt-2" style="width:720px;max-width:100%;aspect-ratio:10;object-fit:cover">
+            <div class="form-text">Silver and black themes. The yellow and blue grids have a weather panel of their own, without a sponsor. With Take turns, the next one shows each time the weather comes by.</div>
+            <div class="row row-cols-1 row-cols-sm-2 g-1 mt-2 d-none" id="weather-sponsors" role="group" aria-label="Sponsors that take turns" style="max-width:720px"></div>
+            <div class="d-grid gap-2 mt-2" id="weather-preview" style="max-width:720px"></div>
           </div>
           <div class="card-footer d-flex justify-content-between">
             <button type="button" class="btn btn-outline-secondary" id="weather-off">Turn weather off</button>

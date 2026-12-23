@@ -119,7 +119,8 @@ out until it can.
 | `weather.lat`, `weather.lon` | your location; leave `null` to turn weather off |
 | `weather.city` | header text; empty uses the city weather.gov returns, e.g. `Davenport, IA` |
 | `weather.units` | `F` or `C` |
-| `weather.background` | who the panel is from: `network` (TV Guide Network), `channel` (TV Guide Channel) or a [sponsor](#weather-sponsors) |
+| `weather.background` | who the panel is from: `network` (TV Guide Network), `channel` (TV Guide Channel), a [sponsor](#weather-sponsors) or `turns` |
+| `weather.sponsors` | the panels that take turns, in that order, with `turns`; default `["ricola", "oxiclean", "kaboom", "proactiv"]` |
 | `weather.contact` | optional e-mail or site, sent to weather.gov as its terms ask |
 
 ### Weather sponsors
@@ -136,7 +137,9 @@ blue have a weather panel of their own, without a sponsor.
 | `kaboom` | `Weather_BKG_Kaboom` |
 | `proactiv` | `Weather_BKG_Proactive_1462`; the other six files differ only in the phone number |
 
-The original showed the sponsor booked for the date and took turns when there were several. Here it is always the one you pick.
+With `turns` (**Take turns** on the remote page) the next panel in `weather.sponsors` shows each time the weather comes by,
+starting with the first when the guide restarts. The original took turns the same way when several sponsors were booked for
+the date; here there are no dates.
 
 ## Station break
 

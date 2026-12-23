@@ -267,7 +267,7 @@ function startRemoteControl() {
       channels: lastLoad ? lastLoad.channels : [],
     }),
     onSettings: (next, patch) => {
-      const newPanel = WeatherPanels.pick((config.weather || {}).background) !== WeatherPanels.pick((next.weather || {}).background);
+      const newPanel = String(WeatherPanels.shown(config.weather)) !== String(WeatherPanels.shown(next.weather));
       config = next;
       // parts of the look: they restart the guide as a theme does
       if (patch.blackStyle || patch.cableCompany || patch.specialCells || newPanel) patch = { ...patch, theme: next.theme || 'silver' };

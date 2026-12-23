@@ -283,7 +283,16 @@ function renderScroll() {
   showScrollMode();
 }
 
-const previewWeather = () => { $('weather-preview').src = `/weather-panel/${$('weather-panel').value}`; };
+const weatherSponsors = () => [...$('weather-sponsors').querySelectorAll('input')].filter((c) => c.checked).map((c) => c.value);
+function previewWeather() {
+  const turns = $('weather-panel').value === 'turns';
+  $('weather-sponsors').classList.toggle('d-none', !turns);
+  $('weather-preview').replaceChildren(...(turns ? weatherSponsors() : [$('weather-panel').value]).map((id) => {
+    const panel = Object.assign(document.createElement('img'), { src: `/weather-panel/${id}`, alt: `${state.weatherPanels[id]} weather panel`, className: 'rounded w-100' });
+    panel.style.cssText = 'aspect-ratio:10;object-fit:cover';
+    return panel;
+  }));
+}
 const previewCable = () => { $('cable-preview').src = `/cobrand/${$('cable-company').value}`; };
 
 function renderSettings() {
@@ -360,8 +369,16 @@ function renderSettings() {
   $('weather-lon').value = weather.lon ?? '';
   $('weather-city').value = weather.city || '';
   $('weather-units').value = weather.units || 'F';
-  $('weather-panel').replaceChildren(...Object.entries(state.weatherPanels).map(([id, name]) => new Option(name, id)));
+  $('weather-panel').replaceChildren(...Object.entries(state.weatherPanels).map(([id, name]) => new Option(name, id)), new Option('Take turns', 'turns'));
   $('weather-panel').value = weather.background;
+  $('weather-sponsors').replaceChildren(...Object.entries(state.weatherPanels).map(([key, name]) => {
+    const col = document.createElement('div');
+    col.className = 'col form-check';
+    const input = Object.assign(document.createElement('input'), { className: 'form-check-input', type: 'checkbox', id: `weather-sponsor-${key}`, value: key, checked: weather.sponsors.includes(key) });
+    const label = Object.assign(document.createElement('label'), { className: 'form-check-label', htmlFor: input.id, textContent: name });
+    col.append(input, label);
+    return col;
+  }));
   previewWeather();
 
   const list = $('channel-list');
@@ -457,10 +474,11 @@ $('theme-form').addEventListener('submit', (e) => {
 });
 $('weather-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  save('weather', 'Weather', { weather: { lat: $('weather-lat').value, lon: $('weather-lon').value, city: $('weather-city').value, units: $('weather-units').value, background: $('weather-panel').value } },
+  const turns = $('weather-panel').value === 'turns';
+  save('weather', 'Weather', { weather: { ...(turns ? { sponsors: weatherSponsors() } : {}), lat: $('weather-lat').value, lon: $('weather-lon').value, city: $('weather-city').value, units: $('weather-units').value, background: $('weather-panel').value } },
     'Weather saved');
 });
-$('weather-panel').addEventListener('change', previewWeather);
+for (const id of ['weather-panel', 'weather-sponsors']) $(id).addEventListener('change', previewWeather);
 $('guide-size').addEventListener('change', previewGuide);
 for (const id of ['mode-page', 'mode-continuous', 'mode-tulsa']) $(id).addEventListener('change', showScrollMode);
 for (const id of ['tulsa-lines', 'tulsa-fields']) $(id).addEventListener('input', showTulsaRate);
