@@ -1038,3 +1038,40 @@ test('remote control: custom themes are listed and can be chosen', async () => {
     fs.rmSync(data, { recursive: true, force: true });
   }
 });
+
+const Out = require('../lib/output');
+
+test('output: settings are checked, and gaps and mistakes get the defaults', () => {
+  assert.deepEqual(Out.checkOutput({ hls: true, port: '8091', udp: ' udp://239.1.1.1:1234 ', fps: 60, bitrate: '2500k', other: 1 }).output,
+    { hls: true, port: 8091, udp: 'udp://239.1.1.1:1234', fps: 60, bitrate: '2500k' });
+  for (const bad of [{ hls: 'yes' }, { port: 0 }, { port: '' }, { udp: 'http://x:1' }, { udp: 'udp://239.1.1.1' }, { udp: 'udp://a:70000' },
+    { udp: 'udp://a:1|[f=mp4]/tmp/x' }, { fps: 5 }, { bitrate: '3' }, { bitrate: '0M' }]) {
+    assert.ok(Out.checkOutput(bad).error, JSON.stringify(bad));
+  }
+  const { hls, udp, fps, problems } = Out.outputOptions({ hls: true, fps: 'fast' }, {});
+  assert.deepEqual([hls, udp, fps, problems.length], [true, '', 30, 1]);
+  assert.equal(Out.outputOptions(undefined, {}).hls, false);
+});
+
+test('output: in Docker HLS is always on and the environment wins', () => {
+  const o = Out.outputOptions({ hls: false, port: 9000, udp: 'udp://10.0.0.1:1', fps: 60 }, { GUIDE_OUTPUT: 'docker', STREAM_FPS: '25' });
+  assert.deepEqual([o.hls, o.port, o.udp, o.fps, o.locked], [true, 8090, 'udp://10.0.0.1:1', 25, ['hls', 'port', 'fps']]);
+  assert.equal(Out.outputOptions({ fps: 60 }, { STREAM_FPS: '25' }).fps, 60);
+});
+
+test('output: one encode goes to each place that is on', () => {
+  const list = (o) => Out.ffmpegArgs(['-i', 'pipe:0'], { ...Out.DEFAULTS, ...o }).at(-1).split('|');
+  assert.equal(list({}).length, 1);
+  assert.match(list({ hls: true })[1], /f=hls.*guide\.m3u8$/);
+  assert.match(list({ udp: 'udp://@239.1.1.1:1234' })[1], /^\[f=mpegts:.*\]udp:\/\/239\.1\.1\.1:1234\?pkt_size=1316$/);
+  assert.match(list({ udp: 'udp://239.1.1.1:1234?ttl=4' })[1], /\?ttl=4&pkt_size=1316$/);
+  assert.match(list({ udp: 'rtp://10.0.0.5:5004' })[1], /^\[f=rtp_mpegts:.*\]rtp:\/\/10\.0\.0\.5:5004$/);
+});
+
+test('output: the guide must not play its own output', () => {
+  const feeds = (a, b) => Out.feedsBack(a, b, ['192.168.1.5']);
+  for (const [out, input] of [['udp://127.0.0.1:6767', 'udp://127.0.0.1:6767'], ['udp://192.168.1.5:6767', 'udp://@:6767'],
+    ['udp://localhost:6767?pkt_size=1316', 'udp://0.0.0.0:6767'], ['udp://239.1.1.1:1234', 'udp://@239.1.1.1:1234']]) assert.ok(feeds(out, input), `${out} ${input}`);
+  for (const [out, input] of [['udp://127.0.0.1:6768', 'udp://127.0.0.1:6767'], ['udp://192.168.1.9:6767', 'udp://0.0.0.0:6767'],
+    ['', 'udp://0.0.0.0:6767'], ['udp://127.0.0.1:6767', 'http://127.0.0.1:6767/x.ts']]) assert.ok(!feeds(out, input), `${out} ${input}`);
+});

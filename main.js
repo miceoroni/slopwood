@@ -4,7 +4,9 @@ const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { parseXmltv } = require('./lib/xmltv');
-const { startVideo } = require('./lib/video');
+const { startVideo, findFfmpeg } = require('./lib/video');
+const { startOutput, outputOptions } = require('./lib/output');
+const { feedWindow, fitFilter, INPUT } = require('./lib/capture');
 const { startWeather } = require('./lib/weather');
 const WeatherPanels = require('./lib/weather-panels');
 const OwnSponsors = require('./lib/own-sponsors');
@@ -162,6 +164,25 @@ function restartWeather() {
   });
 }
 
+/** config.output: HLS and UDP. In the Docker image docker/stream.js does it, from the virtual screen. */
+let output = null;
+function restartOutput() {
+  if (output) output.stop();
+  output = null;
+  const options = outputOptions(config.output);
+  if (options.locked.includes('hls') || !win || win.isDestroyed()) return;
+  for (const p of options.problems) console.warn('output:', p);
+  if (!options.hls && !options.udp) return;
+  output = startOutput({
+    ...options,
+    folder: path.join(app.getPath('userData'), `hls-${options.port}`),
+    command: findFfmpeg((config.video || {}).ffmpegPath),
+    input: INPUT,
+    filter: fitFilter(config.aspect === 'tv' ? 640 : 720, 480),
+    feed: (child) => feedWindow(win, child),
+  });
+}
+
 function createWindow() {
   config = readConfig();
   win = new BrowserWindow({
@@ -215,7 +236,7 @@ function createWindow() {
   const unwatch = watchFiles(DATA, ['xmltv.xml', 'messages.json'], () => {
     if (!win.isDestroyed()) win.webContents.send('xmltv-changed');
   });
-  win.on('closed', () => { unwatch(); clearTimeout(revive); stopVideo(); stopWeather(); });
+  win.on('closed', () => { if (output) output.stop(); unwatch(); clearTimeout(revive); stopVideo(); stopWeather(); });
 
   ipcMain.removeHandler('init');
   ipcMain.handle('init', () => ({ ...applyTheme(withLogo(config), DATA), offset, arialBold: arialBold(), ownSponsors: OwnSponsors.forGuide(DATA) }));
@@ -264,6 +285,7 @@ function startRemoteControl() {
         weather: weather && { city: weather.city, temp: weather.current.temp, fetchedAt: weather.fetchedAt },
         startedAt: started,
         fetch: lastFetch,
+        output: output && output.status(),
       },
       channels: lastLoad ? lastLoad.channels : [],
     }),
@@ -274,6 +296,7 @@ function startRemoteControl() {
       // parts of the look: they restart the guide as a theme does
       if (patch.blackStyle || patch.cableCompany || patch.specialCells || newPanel) patch = { ...patch, theme: next.theme || 'silver' };
       if (patch.weather) restartWeather();
+      if (patch.output) restartOutput();
       if (patch.xmltv) restartPull();
       if (patch.zap2it) restartZap2it();
       // theme and input are read when the page starts: start it again (it restarts the video)
@@ -298,6 +321,6 @@ function startRemoteControl() {
 const started = Date.now();
 
 ipcMain.handle('load', loadGuide);
-app.whenReady().then(() => { stats.start(); createWindow(); startRemoteControl(); restartPull(); restartZap2it(); });
+app.whenReady().then(() => { stats.start(); createWindow(); restartOutput(); startRemoteControl(); restartPull(); restartZap2it(); });
 app.on('window-all-closed', () => app.quit());
-app.on('will-quit', () => stopVideo());
+app.on('will-quit', () => { stopVideo(); if (output) output.stop(); });

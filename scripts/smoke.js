@@ -5,12 +5,14 @@
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
+const dgram = require('dgram');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { findFfmpeg } = require('../lib/video');
 
 const ROOT = path.join(__dirname, '..');
 const PORT = 18080;
+const STREAM = 18090;
 const VIDEO = 'udp://127.0.0.1:16767';
 // a folder name with what trips up paths and addresses: spaces, # and an accent
 const DATA = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'guide-smoke-')), 'my guide #1 é');
@@ -36,12 +38,14 @@ async function until(what, test, seconds = 40) {
 }
 
 let app;
+const receiver = dgram.createSocket('udp4');
 let sender;
 let output = '';
 async function run() {
   fs.mkdirSync(DATA);
   const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8'));
   config.remote = { ...config.remote, port: PORT, host: '127.0.0.1' };
+  config.output = { ...config.output, hls: true, port: STREAM, udp: `udp://127.0.0.1:${STREAM}` };
   config.video = { ...config.video, url: VIDEO };
   // as Windows' Notepad may save it, with a byte order mark
   fs.writeFileSync(path.join(DATA, 'config.json'), `\uFEFF${JSON.stringify(config)}`);
@@ -57,6 +61,18 @@ async function run() {
   const stats = () => api('/api/stats');
   await until('listings are on screen', async () => { const s = await stats(); return s.shown.channels > 3 || s.shown; });
   await until('video arrives and is passed on', async () => { const { video } = await stats(); return (video.playing && video.bytes > 100000) || video; });
+
+  let packets = 0;
+  receiver.on('message', (m) => { if (m[0] === 0x47 && m.length % 188 === 0) packets++; }); // MPEG-TS
+  await new Promise((done) => { receiver.bind(STREAM, '127.0.0.1', done); });
+  await until('the guide goes out over UDP', async () => packets > 200 || `${packets} packets`);
+  await until('and over HLS', async () => {
+    const list = await fetch(`http://127.0.0.1:${STREAM}/guide.m3u8`);
+    const segment = /^guide\d+\.ts$/m.exec(await list.text());
+    if (!segment) return 'no segment yet';
+    const bytes = Buffer.from(await (await fetch(`http://127.0.0.1:${STREAM}/${segment[0]}`)).arrayBuffer());
+    return (bytes[0] === 0x47 && bytes.length > 50000) || `${bytes.length} bytes`;
+  });
 
   let pulls = (await stats()).pulls.length;
   const file = path.join(DATA, 'xmltv.xml');
@@ -74,6 +90,8 @@ async function run() {
   await api('/api/settings', { method: 'POST', body: JSON.stringify({ topHalf: { mode: 'swo', seconds: 6 } }) });
   const shown = (await stats()).shown.channels;
   await until('the grid runs under the SWO screens', async () => { const s = await stats(); return s.shown.channels > shown || s.shown; });
+  const sent = packets;
+  await until('the output goes on after the page restarts', async () => packets > sent + 200 || packets);
   await until('video comes back after a restart of the page', async () => { const { video } = await stats(); return video.playing || video; });
 
   const bad = output.split('\n').filter((l) => /ERR_FILE_NOT_FOUND|Uncaught|UnhandledPromise|Not allowed to load|guide: |theme[: ]|^\S*Error:/.test(l));

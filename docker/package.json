@@ -1,9 +1,0 @@
-{
-  "name": "hollywood-guide-stream",
-  "version": "1.0.0",
-  "private": true,
-  "description": "The Docker image's stream server: its page plays the guide with hls.js",
-  "dependencies": {
-    "hls.js": "1.7.5"
-  }
-}
