@@ -4,6 +4,7 @@
 
 The space above the guide shows your [video](video.md), or the cycle of screens that TV Guide's software-only
 guide (SWO, "TV Guide Software Only") had there for cable systems without the network's picture.
+[The original SWO](swo.md) describes that software.
 
 ![The six screens](images/top-half.png)
 

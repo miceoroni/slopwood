@@ -48,6 +48,7 @@ See [Docker](docs/docker.md).
 | [Your own themes](docs/custom-themes.md) | a theme folder with your artwork, colors, fonts and sizes |
 | [Scenes, messages and weather](docs/scenes.md) | summaries, banners, your own messages, the weather, the station break |
 | [The top half](docs/top-half.md) | the SWO cycle: What's On Now, Sports, Prime Time and so on instead of video |
+| [The original SWO](docs/swo.md) | what TV Guide's software-only guide was and how it worked |
 | [Listings](docs/listings.md) | downloading, uploading, the built-in zap2it grabber, XMLTV fields |
 | [Video input](docs/video.md) | UDP, HTTP and HLS sources, with a test command |
 | [Remote control and statistics](docs/remote.md) | the web page, its password, and the statistics pages |
