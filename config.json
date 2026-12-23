@@ -36,6 +36,23 @@
     "letterbox": true,
     "enhanced": false
   },
+  "topHalf": {
+    "mode": "video",
+    "show": [
+      "now",
+      "sports",
+      "primetime",
+      "family",
+      "next",
+      "movies"
+    ],
+    "brand": "tvguide",
+    "seconds": 30,
+    "primeTime": [
+      "20:00",
+      "23:00"
+    ]
+  },
   "weather": {
     "lat": null,
     "lon": null,

@@ -71,6 +71,9 @@ async function run() {
     await api('/api/settings', { method: 'POST', body: JSON.stringify({ theme }) });
     await until(`the ${theme} grid runs`, async () => { const s = await stats(); return s.shown.channels > before || s.shown; });
   }
+  await api('/api/settings', { method: 'POST', body: JSON.stringify({ topHalf: { mode: 'swo', seconds: 6 } }) });
+  const shown = (await stats()).shown.channels;
+  await until('the grid runs under the SWO screens', async () => { const s = await stats(); return s.shown.channels > shown || s.shown; });
   await until('video comes back after a restart of the page', async () => { const { video } = await stats(); return video.playing || video; });
 
   const bad = output.split('\n').filter((l) => /ERR_FILE_NOT_FOUND|Uncaught|UnhandledPromise|Not allowed to load|guide: |theme[: ]|^\S*Error:/.test(l));

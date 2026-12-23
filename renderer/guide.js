@@ -1,5 +1,5 @@
 'use strict';
-/* global Layout, FieldClock */
+/* global Layout, FieldClock, Swo, SwoScreens */
 const IMG = '../assets/images/';
 let custom = null; // a theme of the user's own (lib/custom-themes.js), laid over a built-in one
 /** Address of an artwork file: the custom theme's own when it has one of that name. */
@@ -116,7 +116,7 @@ function fillParts(target, parts, art) {
 const ink = (text, className = '') => el('span', `ink ${className}`.trim(), text);
 
 // Text that is centred, or whose block is: the original drew it on whole pixels, rounding down
-const CENTRED = '.slot, .title, .ftext, .channel div, .chan, .echan, .tunein, .wxname, .wxtemp';
+const CENTRED = '.slot, .title, .ftext, .channel div, .chan, .echan, .tunein, .wxname, .wxtemp, #swo .line';
 const MIDDLED = '.cell .lines, .summary .text, .message .text, .btext > div';
 
 const measuring = document.createRange(); // one for all: every live range slows down changes to the page
@@ -324,7 +324,9 @@ const GUIDES = {
 
 /** config.guide: an act name ("GRID 206", "GRID SCROLLING90"...) or { "top": n, "bottom": n }. */
 function guideRect(guide) {
-  const themeDefault = [T.gridTop, T.gridTop + T.gridHeight];
+  let themeDefault = [T.gridTop, T.gridTop + T.gridHeight];
+  // the SWO screens had 264 lines, over the same silver grid
+  if (config.topHalf.mode === 'swo' && T.gridTop === 240 && T.gridHeight === 220) themeDefault = [264, 480];
   let rect = themeDefault;
   if (guide && typeof guide === 'object') {
     rect = [Number(guide.top), Number(guide.bottom ?? 480)];
@@ -1099,6 +1101,7 @@ async function applyCustom(base) {
   P = { ...PAUSE_DEFAULTS, ...user,
     headerChange: { ...PAUSE_DEFAULTS.headerChange, ...(user.headerChange || {}) },
     fullSet: { ...PAUSE_DEFAULTS.fullSet, ...(user.fullSet || {}) } };
+  config.topHalf = Swo.options(config.topHalf);
   offsetMs = init.offset;
   if (config.scrollMode === 'tulsa') fieldClock = FieldClock.create(config.tulsa);
   T = { ...(THEMES[config.theme] || THEMES.silver) };
@@ -1161,6 +1164,7 @@ async function applyCustom(base) {
   weather = await window.guide.getWeather();
   window.guide.onWeather((summary) => { weather = summary; });
   await reload();
+  if (config.topHalf.mode === 'swo' && T.videoHeight >= 100) SwoScreens.start(config.topHalf);
   window.guide.onChange(reload);
   setInterval(tick, 1000);
   setInterval(report, 5000);

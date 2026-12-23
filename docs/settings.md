@@ -18,6 +18,7 @@ most of them for you, without a restart.
 | `video.letterbox` | `true` (default): show the feed as the original's letterbox, cropping a 4:3 feed to its widescreen band (lines 60-410, from the guide's LetterboxOverlay art) and fitting it in the window with black around it, as on air in 2018. A widescreen feed is fitted whole. `false` uses `video.fit` |
 | `video.enhanced` | `false` (default). `true` is the Tulsa card's "Enhanced Scroll" display: the picture is narrowed to the 500-pixel window at x 110-609 between the grey side bars of `hg_enhanced_bars_b.png`, as in a QEMU capture of the real card. Works with any theme |
 | `video.volume` | 0 to 1 |
+| `topHalf` | what the space above the guide shows: `"mode": "video"` or `"swo"`, see [The top half](top-half.md) |
 | `scrollMode` | `continuous` (smooth scroll), `tulsa` (whole-line steps, see [Tulsa scrolling](#tulsa-scrolling)) or `page` (3-row cuts, as in the software demo) |
 | `scrollSpeed` | native pixels per second (`continuous` only) |
 | `tulsa` | `{ "lines": 1, "fields": 3 }`: the step for `scrollMode` `tulsa` |
@@ -48,7 +49,7 @@ database (top and bottom line in the 720x480 frame). The video fills the space a
 
 | `guide` | Grid lines | Notes |
 |---|---|---|
-| `GRID240` | 240-460 | silver default |
+| `GRID240` | 240-460 | silver default (264-480 with the [SWO cycle](top-half.md)) |
 | `GRID 206` | 206-480 | taller guide, shorter video |
 | `GRID268` | 268-460 | |
 | `GRID` | 322-480 (black: 322-448) | |

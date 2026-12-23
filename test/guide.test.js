@@ -549,6 +549,87 @@ test('built-in zap2it grabber: grid JSON to XMLTV the guide can read', async () 
   assert.match(R.validateSettings({ zap2it: { lineupId: 'a b<' } }).error, /lineupId/);
 });
 
+test('SWO top half: what each screen names, and how it takes turns', () => {
+  const S = require('../lib/swo');
+  const M = 60000;
+  const now = at(13, 4);
+  const ch = (id, number, ...programmes) => ({ id, name: id, number, programmes });
+  const show = (title, h, m, mins, extra) => p(at(h, m), at(h, m) + mins * M, { title, ...extra });
+  const names = (list) => list.map((e) => `${e.channel.id} ${e.programme.title}`);
+  const memory = new Map();
+
+  // on now: not what ends within five minutes, news, adult or filler; the next visit goes on down the lineup
+  const channels = [
+    ch('A', '1', show('Ending', 12, 0, 68), show('Soon', 13, 8, 52)),
+    ch('B', '2', show('Headlines', 13, 0, 60, { categories: ['News'] })),
+    ch('C', '3', show('Paid Programming', 13, 0, 60)),
+    ch('D', '4', show('D now', 13, 0, 60), show('D next', 14, 0, 60)),
+    ch('E', '5', show('Late', 13, 0, 60, { rating: 'TV-Adult' })),
+    ch('F', '6', show('F now', 12, 30, 60), show('F next', 13, 30, 60)),
+    ch('G', '7', show('G now', 13, 0, 200), show('G next', 16, 20, 60)),
+  ];
+  assert.deepEqual(names(S.entries('now', channels, now, memory)), ['F F now', 'D D now', 'A Soon']); // by air time
+  assert.deepEqual(names(S.entries('now', channels, now, memory)), ['D D now', 'G G now', 'A Soon']);
+  // each screen keeps its own place; G's next one is over two hours away
+  assert.deepEqual(names(S.entries('next', channels, now, memory)), ['A Soon', 'F F next', 'D D next']);
+
+  const film = { categories: ['Movie'] };
+  const movies = [
+    ch('X', '10', show('One', 14, 0, 90, film), show('Two', 15, 20, 90, film)),
+    ch('Y', '11', show('One', 14, 0, 90, film), show('On already', 12, 0, 90, film)),
+    ch('PPV1', '12', show('Costs', 13, 30, 90, film)),
+  ];
+  // one within the hour is not enough, so it looks further ahead; each title once, no pay-per-view
+  assert.deepEqual(names(S.entries('movies', movies, now, memory)), ['X One', 'X Two']);
+  assert.deepEqual(S.entries('family', movies, now, memory), []); // then the plain picture is shown
+
+  const game = (subTitle) => ({ categories: ['Sports'], subTitle });
+  const sports = [ch('ESPN', '20', show('Talk', 13, 30, 30, game('')), show('Baseball', 14, 0, 120, game('Cubs at Cardinals')), show('Baseball', 16, 0, 120, game('Mets at Braves')))];
+  assert.deepEqual(S.entries('sports', sports, now, memory).map((e) => e.programme.subTitle), ['Cubs at Cardinals', 'Mets at Braves']);
+
+  // prime time: tonight's, or tomorrow's once it is over; also when it runs past midnight
+  const day = 24 * 60 * M;
+  assert.deepEqual(S.primeWindow(now, ['20:00', '23:00']), [at(20, 0), at(23, 0)]);
+  assert.deepEqual(S.primeWindow(at(23, 30), ['20:00', '23:00']), [at(20, 0) + day, at(23, 0) + day]);
+  assert.deepEqual(S.primeWindow(at(0, 30), ['22:00', '1:00']), [at(22, 0) - day, at(1, 0)]);
+  const prime = [ch('P', '30', show('Seven', 19, 0, 60), show('Eight', 20, 0, 60), show('Nine', 21, 0, 60))];
+  assert.deepEqual(names(S.entries('primetime', prime, now, memory)), ['P Eight']);
+  assert.deepEqual(names(S.entries('primetime', prime, at(20, 58), memory)), ['P Nine']);
+});
+
+test('SWO top half: text, pictures and settings', () => {
+  const S = require('../lib/swo');
+  const R = require('../lib/remote');
+  const channel = { id: '1', name: 'FREFMHD', number: '70' };
+  const plain = (lines) => lines.map((l) => l.map((x) => x.badge || x.text || x).join(' '));
+  const twilight = p(at(12, 0), at(14, 0), { title: 'Twilight', categories: ['Movie'], rating: 'TV-14 LV' });
+  assert.deepEqual(plain(S.text({ channel, programme: twilight }, at(13, 4))),
+    ['FREFM', 'Twilight rating_white_tv-14.png rating_white_lv.png', 'On Now', 'Ch\u00a070']);
+  const tennis = p(at(13, 30), at(16, 0), { title: 'Australian Open', categories: ['Sports'], subTitle: 'Second Round' });
+  assert.deepEqual(plain(S.text({ channel, programme: tennis }, at(13, 4))), ['FREFM', 'Australian Open', 'Second Round', '1:30p', 'Ch\u00a070']);
+  assert.equal(plain(S.text({ channel, programme: tennis }, at(13, 4) - 24 * 3600000, 'spanish'))[3], 'Mañana 1:30p');
+
+  const images = path.join(__dirname, '..', 'assets', 'images');
+  for (const brand of Object.keys(S.BRANDS)) {
+    for (const kind of [...Object.keys(S.SCREENS), 'generic', 'promo']) assert.ok(fs.existsSync(path.join(images, S.picture(kind, brand))), `${kind} ${brand}`);
+  }
+
+  // the shipped settings are the defaults, and what can't be used falls back to them
+  const shipped = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config.json'), 'utf8')).topHalf;
+  assert.deepEqual(shipped, S.DEFAULTS);
+  assert.deepEqual(S.options(undefined), S.DEFAULTS);
+  assert.deepEqual(S.options({ mode: 'x', show: ['x'], brand: 'constructor', seconds: 'x', primeTime: ['8pm', '9pm'] }), S.DEFAULTS);
+  assert.equal(S.options({ seconds: 1 }).seconds, 6);
+
+  const topHalf = { mode: 'swo', show: ['movies', 'now'], brand: 'prevue', seconds: '20', primeTime: ['19:00', '22:00'] };
+  const { patch } = R.validateSettings({ topHalf });
+  assert.deepEqual(patch, { topHalf: { ...topHalf, seconds: 20 } });
+  assert.equal(R.mergeSettings({ topHalf: { mode: 'swo', brand: 'prevue' } }, { topHalf: { mode: 'video' } }).topHalf.brand, 'prevue');
+  for (const bad of [{ mode: 'x' }, { show: [] }, { show: ['x'] }, { brand: 'toString' }, { seconds: 1 }, { primeTime: ['20:00'] }, { primeTime: ['25:00', '1:00'] }]) {
+    assert.ok(R.validateSettings({ topHalf: bad }).error, JSON.stringify(bad));
+  }
+});
+
 test('remote control: guide size and scene switches', () => {
   const R = require('../lib/remote');
   assert.deepEqual(R.validateSettings({ guide: 'GRID Scrolling90' }).patch, { guide: 'GRIDSCROLLING90' });
