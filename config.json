@@ -36,6 +36,13 @@
     "letterbox": true,
     "enhanced": false
   },
+  "output": {
+    "hls": false,
+    "port": 8090,
+    "udp": "",
+    "fps": 30,
+    "bitrate": "3M"
+  },
   "topHalf": {
     "mode": "video",
     "show": [

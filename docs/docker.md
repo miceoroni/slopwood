@@ -38,8 +38,10 @@ network drives, which don't report changes themselves.
 | `TZ` | time zone of the guide's clock and time slots, e.g. `America/New_York` (default `America/Chicago`) |
 | `STREAM_FPS` | 10 to 60 (default 30). 60 is smoother and uses more CPU |
 | `STREAM_BITRATE` | video bitrate, e.g. `3M` (default) or `2500k` |
-| `STREAM_URL` | also send the MPEG-TS to a `udp://` or `rtp://` address |
+| `STREAM_URL` | also send the MPEG-TS to a `udp://` or `rtp://` address. Multicast needs `network_mode: host` (Linux) |
 | `GUIDE_NOW` | preview another time, e.g. `2026-12-12T20:32` |
+
+The three `STREAM_` settings are also on the remote page, under **Stream output**; one that is set here wins.
 
 To keep these files outside the guide's folder without Docker, set `GUIDE_DATA` to another folder. It is
 made if needed and starts with the shipped settings.

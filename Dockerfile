@@ -6,8 +6,6 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 # electron is a devDependency; ffmpeg-static is optional and not used on Linux
 RUN npm ci --include=dev --omit=optional --no-audit --no-fund && node node_modules/electron/install.js
-COPY docker/package.json docker/package-lock.json ./docker/
-RUN npm ci --prefix docker --no-audit --no-fund
 
 FROM ubuntu:24.04
 RUN apt-get update \
@@ -26,7 +24,7 @@ COPY . .
 # A checkout on Windows can give the script CRLF line ends, which Linux can't run.
 RUN sed -i 's/\r$//' docker/entrypoint.sh && chmod +x docker/entrypoint.sh && mkdir /data && chown guide:guide /data
 
-ENV GUIDE_DATA=/data TZ=America/Chicago
+ENV GUIDE_DATA=/data GUIDE_OUTPUT=docker TZ=America/Chicago
 VOLUME /data
 # 8080 remote control, 8090 the guide's picture and sound, 6767/udp video in
 EXPOSE 8080 8090 6767/udp

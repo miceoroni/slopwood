@@ -121,6 +121,25 @@ function renderStatus() {
     !on ? 'secondary' : w ? 'success' : 'warning'));
 }
 
+/** The stream's state, and the addresses to open while HLS is on. */
+function renderOutput() {
+  const { hls, port, udp, locked } = state.settings.output;
+  const { output } = state.status || {};
+  const box = $('output-status');
+  if (!hls && !udp) box.replaceChildren(statusItem('Stream', 'off', 'secondary'));
+  // in Docker another program sends the stream, and this page doesn't hear from it
+  else if (locked.includes('hls')) box.replaceChildren(statusItem('Stream', 'sent by the Docker container', 'info'));
+  else if (!output || (!output.on && !output.error)) box.replaceChildren(statusItem('Stream', 'starting', 'warning'));
+  else box.replaceChildren(statusItem('Stream', [output.on ? 'running' : 'not running', output.error].filter(Boolean).join(': '), output.error ? (output.on ? 'warning' : 'danger') : 'success'));
+  $('output-links').replaceChildren(...(hls ? [['', 'watch in a browser'], ['guide.m3u8', 'HLS'], ['guide.ts', 'MPEG-TS for VLC and tuners, less delay']] : []).map(([file, what]) => {
+    const line = document.createElement('div');
+    const link = Object.assign(document.createElement('a'), { href: `http://${location.hostname}:${port}/${file}`, target: '_blank', rel: 'noopener', className: 'font-monospace text-break' });
+    link.textContent = link.href;
+    line.append(link, ` ${what}`);
+    return line;
+  }));
+}
+
 function renderToken() {
   const token = state.settings.uploadToken;
   $('upload-token').value = token || '';
@@ -311,6 +330,7 @@ function previewWeather() {
 }
 const previewCable = () => { $('cable-preview').src = `/cobrand/${$('cable-company').value}`; };
 
+const OUTPUT_FIELDS = ['hls', 'port', 'udp', 'fps', 'bitrate'];
 function renderSettings() {
   const { video, weather, theme } = state.settings;
   $('black-style').value = state.settings.blackStyle || 'gold';
@@ -346,6 +366,16 @@ function renderSettings() {
     }
     themes.append(col);
   }
+
+  const out = state.settings.output;
+  $('output-hls').checked = out.hls;
+  $('output-port').value = out.port;
+  $('output-udp').value = out.udp;
+  $('output-fps').replaceChildren(...[...new Set([30, 60, out.fps])].sort((a, b) => a - b).map((n) => new Option(n, n)));
+  $('output-fps').value = out.fps;
+  $('output-bitrate').value = out.bitrate;
+  for (const k of OUTPUT_FIELDS) $(`output-${k}`).disabled = out.locked.includes(k);
+  $('output-locked').classList.toggle('d-none', !out.locked.length);
 
   renderLayout();
   renderTop();
@@ -470,6 +500,7 @@ async function load(all = true) {
   state = await api('GET', '/api/state');
   renderStatus();
   renderFetch();
+  renderOutput();
   if (all) { keepUnsaved(renderSettings); if (!dirty.has('messages')) renderMessages(); }
 }
 
@@ -488,6 +519,13 @@ $('video-form').addEventListener('submit', (e) => {
   e.preventDefault();
   save('video', 'Input', { video: { url: $('video-url').value.trim(), fit: $('video-fit').value, letterbox: $('video-letterbox').checked, enhanced: $('video-enhanced').checked } },
     'Input saved; the guide is restarting with it');
+});
+$('output-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const values = { hls: $('output-hls').checked, port: Number($('output-port').value), udp: $('output-udp').value.trim(), fps: Number($('output-fps').value), bitrate: $('output-bitrate').value.trim() };
+  const { locked } = state.settings.output;
+  save('output', 'Output', { output: Object.fromEntries(Object.entries(values).filter(([k]) => !locked.includes(k))) }, 'Output saved')
+    .then(() => setTimeout(() => load(false).catch(() => {}), 4000));
 });
 $('theme-form').addEventListener('submit', (e) => {
   e.preventDefault();

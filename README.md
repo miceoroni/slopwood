@@ -51,6 +51,7 @@ See [Docker](docs/docker.md).
 | [The original SWO](docs/swo.md) | what TV Guide's software-only guide was and how it worked |
 | [Listings](docs/listings.md) | downloading, uploading, the built-in zap2it grabber, XMLTV fields |
 | [Video input](docs/video.md) | UDP, HTTP and HLS sources, with a test command |
+| [Stream output](docs/output.md) | sending the guide out over UDP, HLS or HTTP |
 | [Remote control and statistics](docs/remote.md) | the web page, its password, and the statistics pages |
 | [Docker](docs/docker.md) | addresses, files and settings of the container |
 | [Updating](docs/updating.md) | coming from the version in the `app` folder |

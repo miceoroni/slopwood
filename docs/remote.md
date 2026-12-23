@@ -7,6 +7,7 @@
 While the guide runs, open `http://<guide computer>:8080/` in any browser on the network. The menu
 on the left (on a phone, behind the **☰** button at the top right) opens one section at a time. A section with changes you haven't
 saved is marked **not saved** in the menu; saving another section doesn't lose them. The page lets you:
+- turn on the **[stream output](output.md)** (HLS and UDP);
 - change the **video input** (address, fit, letterbox, enhanced side bars);
 - pick the **theme**, including [your own](custom-themes.md);
 - set the **guide size**: any of the GRID sizes in the [Guide height](settings.md#guide-height) table, or the theme's
