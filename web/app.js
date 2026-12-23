@@ -64,6 +64,7 @@ function keepUnsaved(render) {
   }
   previewGuide();
   previewCable();
+  previewWeather();
   showTopMode();
   showScrollMode();
   showTulsaRate();
@@ -282,6 +283,7 @@ function renderScroll() {
   showScrollMode();
 }
 
+const previewWeather = () => { $('weather-preview').src = `/weather-panel/${$('weather-panel').value}`; };
 const previewCable = () => { $('cable-preview').src = `/cobrand/${$('cable-company').value}`; };
 
 function renderSettings() {
@@ -358,6 +360,9 @@ function renderSettings() {
   $('weather-lon').value = weather.lon ?? '';
   $('weather-city').value = weather.city || '';
   $('weather-units').value = weather.units || 'F';
+  $('weather-panel').replaceChildren(...Object.entries(state.weatherPanels).map(([id, name]) => new Option(name, id)));
+  $('weather-panel').value = weather.background;
+  previewWeather();
 
   const list = $('channel-list');
   list.replaceChildren(...(state.channels || []).map((c) => {
@@ -452,9 +457,10 @@ $('theme-form').addEventListener('submit', (e) => {
 });
 $('weather-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  save('weather', 'Weather', { weather: { lat: $('weather-lat').value, lon: $('weather-lon').value, city: $('weather-city').value, units: $('weather-units').value } },
-    'Weather location saved');
+  save('weather', 'Weather', { weather: { lat: $('weather-lat').value, lon: $('weather-lon').value, city: $('weather-city').value, units: $('weather-units').value, background: $('weather-panel').value } },
+    'Weather saved');
 });
+$('weather-panel').addEventListener('change', previewWeather);
 $('guide-size').addEventListener('change', previewGuide);
 for (const id of ['mode-page', 'mode-continuous', 'mode-tulsa']) $(id).addEventListener('change', showScrollMode);
 for (const id of ['tulsa-lines', 'tulsa-fields']) $(id).addEventListener('input', showTulsaRate);
@@ -551,7 +557,7 @@ async function searchPlace() {
         $('weather-city').value = p.name;
         setDirty('weather');
         list.replaceChildren();
-        toast(`${p.label} picked. Save location to use it.`);
+        toast(`${p.label} picked. Save weather to use it.`);
       });
       list.append(b);
     }

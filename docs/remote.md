@@ -23,8 +23,9 @@ saved is marked **not saved** in the menu; saving another section doesn't lose t
   saved as `custom/logo.*`. The image is centred on the logo panel and scaled down to fit it: 116
   lines tall in silver, 190 in yellow (on its tan panel), and 90 in black, which gets a logo panel
   only when you upload one;
-- set the **weather location**: search by city ("Tulsa, OK") or ZIP code and pick a result, or type
-  latitude/longitude; set the name shown and °F/°C, or turn weather off. The search uses
+- set the **weather**: search by city ("Tulsa, OK") or ZIP code and pick a result, or type
+  latitude/longitude; set the name shown, °F/°C and the
+  [sponsor](scenes.md#weather-sponsors), or turn weather off. The search uses
   Open-Meteo's free geocoder (US places only, since weather.gov is US-only), from the guide
   computer, so that computer needs internet access;
 - edit the **message blocks**: the text, the channel it sits after or before (or the top or bottom
@@ -33,8 +34,8 @@ saved is marked **not saved** in the menu; saving another section doesn't lose t
 
 How changes take effect:
 - Changes are saved to `config.json` and `messages.json`, so they stay after a restart.
-- A new theme, input, logo, guide size, scene list, top half or scrolling setting restarts the guide page (a second's blank).
-- Weather and messages update in place.
+- A new theme, input, logo, guide size, scene list, top half, weather sponsor or scrolling setting restarts the guide page (a second's blank).
+- Other weather settings and messages update in place.
 
 The `remote` section of `config.json`:
 

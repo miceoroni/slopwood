@@ -119,8 +119,24 @@ out until it can.
 | `weather.lat`, `weather.lon` | your location; leave `null` to turn weather off |
 | `weather.city` | header text; empty uses the city weather.gov returns, e.g. `Davenport, IA` |
 | `weather.units` | `F` or `C` |
-| `weather.background` | `network` (TV Guide Network panel) or `channel` (TV Guide Channel panel) |
+| `weather.background` | who the panel is from: `network` (TV Guide Network), `channel` (TV Guide Channel) or a [sponsor](#weather-sponsors) |
 | `weather.contact` | optional e-mail or site, sent to weather.gov as its terms ask |
+
+### Weather sponsors
+
+Pick one on the [remote page](remote.md) under **Weather**, or with `weather.background`. These are the original
+panels, with their addresses and phone numbers as they were. They are for the silver and black themes; yellow and
+blue have a weather panel of their own, without a sponsor.
+
+| `weather.background` | Original file |
+|---|---|
+| `ricola` | `Weather_BKG_Ricola` |
+| `oxiclean` | `Weather_BKG_OxiClean` |
+| `oxiclean2`, `oxiclean3` | `Weather_BKG_OxiClean_A` and `_B`: "What's your Stain Story?" and "Tell us your Stain Story!" |
+| `kaboom` | `Weather_BKG_Kaboom` |
+| `proactiv` | `Weather_BKG_Proactive_1462`; the other six files differ only in the phone number |
+
+The original showed the sponsor booked for the date and took turns when there were several. Here it is always the one you pick.
 
 ## Station break
 

@@ -451,6 +451,8 @@ test('remote control: settings and messages are checked before they are saved', 
     { lat: 40.7128, lon: null, city: 'NYC' });
   assert.match(R.validateSettings({ weather: { lat: 100 } }).error, /lat/);
   assert.match(R.validateSettings({ aspect: 'tv' }).error, /nothing/);
+  assert.equal(R.validateSettings({ weather: { background: 'ricola' } }).patch.weather.background, 'ricola');
+  assert.match(R.validateSettings({ weather: { background: 'toString' } }).error, /background/);
   const merged = R.mergeSettings({ theme: 'silver', video: { url: 'udp://a', volume: 0.5 }, pauses: { seconds: 3 } },
     { video: { url: 'udp://b' } });
   assert.deepEqual(merged, { theme: 'silver', video: { url: 'udp://b', volume: 0.5 }, pauses: { seconds: 3 } });
@@ -637,6 +639,12 @@ test('remote control: every section of the page is in its menu, once', () => {
   assert.ok(sections.length);
   assert.deepEqual(all(/href="#\/(\w+)"/g), sections);
   assert.deepEqual(all(/<form [^>]*id="(\w+)-form"/g), sections);
+});
+
+test('weather panels: the art is there, and an unknown name gives the default', () => {
+  const { PANELS, pick } = require('../lib/weather-panels');
+  for (const { file } of Object.values(PANELS)) assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'images', file)), file);
+  assert.deepEqual(['kaboom', 'toString', undefined].map(pick), ['kaboom', 'network', 'network']);
 });
 
 test('remote control: guide size and scene switches', () => {

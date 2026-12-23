@@ -197,13 +197,16 @@ function weatherBar() {
   return bar;
 }
 
+const weatherArt = () => WeatherPanels.PANELS[WeatherPanels.pick((config.weather || {}).background)];
+
 /** The 72-line panel: "Today" with current conditions, then the next three days. */
 function weatherPanel() {
   if (T.images.weatherIcon) return cellWeather();
   if (T.images.blueWeather) return blueWeather();
   const panel = el('div', 'weather');
-  const bg = (config.weather && config.weather.background) === 'channel' ? 'weather_bkg_generic.png' : 'weather_bkg_tvgn.png';
-  panel.style.backgroundImage = `url('${artUrl(bg)}')`;
+  const { file, top } = weatherArt();
+  panel.style.backgroundImage = `url('${artUrl(file)}')`;
+  panel.style.backgroundPositionY = `${-top}px`;
   if (!weather) return panel;
   const temp = (t) => (t === null || t === undefined ? '' : String(t));
   const boxes = [
@@ -1015,13 +1018,13 @@ function preloadArt() {
     ? ['wthrcell3_sx6.png', T.images.timebar, T.images.banner, T.images.titleBar.file, T.images.logo.file,
       ...['movie', 'sports', 'dmp', 'dppv', 'sbs'].map((k) => `ps_${k}_summary_sx2.png`)]
     : T.images.summaryBadge
-    ? [T.images.tab('purple'), 'weather_bkg_tvgn.png', 'weather_bkg_generic.png', ...['movies', 'sports'].map((k) => T.images.cell(k, 3, 2, true))]
+    ? [T.images.tab('purple'), weatherArt().file, ...['movies', 'sports'].map((k) => T.images.cell(k, 3, 2, true))]
     : T.expands
-    ? ['ng_family_header_text_sx1.png', 'ng_green_header_text_sx1.png', 'weather_bkg_tvgn.png', 'weather_bkg_generic.png',
+    ? ['ng_family_header_text_sx1.png', 'ng_green_header_text_sx1.png', weatherArt().file,
       ...['purple', 'green', 'family', 'grey', 'hotlist', 'olympics', 'red', 'sponsored'].map(T.images.tab),
       'ng_sbs_summary_sx1.png', 'ng_hotlist_header_text_sx1.png', 'grd_hl_bkg.png', 'grd_mp_bkg.png', ...['hl', 'ff', 'mp', 'sps'].map((k) => `grd_${k}_hdr_banner.png`), 'win_olymp_events.png',
       ...['pre', 'kids', 'tween', 'teen', 'fam'].map((a) => `ng_family_${a}_summary_sx1.png`)]
-    : [T.images.tab('purple'), 'weather_bkg_tvgn.png', 'weather_bkg_generic.png'];
+    : [T.images.tab('purple'), weatherArt().file];
   art = files.map((file) => img(file));
   return Promise.all(art.map((node) => node.decode().catch(() => {})));
 }

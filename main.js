@@ -6,6 +6,7 @@ const { pathToFileURL } = require('url');
 const { parseXmltv } = require('./lib/xmltv');
 const { startVideo } = require('./lib/video');
 const { startWeather } = require('./lib/weather');
+const WeatherPanels = require('./lib/weather-panels');
 const { readMessages } = require('./lib/messages');
 const { startRemote } = require('./lib/remote');
 const { startXmltvPull, installXmltv } = require('./lib/listings');
@@ -266,9 +267,10 @@ function startRemoteControl() {
       channels: lastLoad ? lastLoad.channels : [],
     }),
     onSettings: (next, patch) => {
+      const newPanel = WeatherPanels.pick((config.weather || {}).background) !== WeatherPanels.pick((next.weather || {}).background);
       config = next;
       // parts of the look: they restart the guide as a theme does
-      if (patch.blackStyle || patch.cableCompany || patch.specialCells) patch = { ...patch, theme: next.theme || 'silver' };
+      if (patch.blackStyle || patch.cableCompany || patch.specialCells || newPanel) patch = { ...patch, theme: next.theme || 'silver' };
       if (patch.weather) restartWeather();
       if (patch.xmltv) restartPull();
       if (patch.zap2it) restartZap2it();

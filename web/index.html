@@ -57,7 +57,7 @@
         <div class="small text-body-secondary text-uppercase fw-semibold px-2 ms-1 mb-1" id="menu-in-the-grid">In the grid</div>
         <ul class="nav nav-pills flex-column mb-3" aria-labelledby="menu-in-the-grid">
           <li><a class="nav-link" href="#/logo">Station-break logo<span class="unsaved badge text-bg-warning">not saved</span></a></li>
-          <li><a class="nav-link" href="#/weather">Weather location<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+          <li><a class="nav-link" href="#/weather">Weather<span class="unsaved badge text-bg-warning">not saved</span></a></li>
           <li><a class="nav-link" href="#/messages">Message blocks<span class="unsaved badge text-bg-warning">not saved</span></a></li>
         </ul>
         <div class="small text-body-secondary text-uppercase fw-semibold px-2 ms-1 mb-1" id="menu-listings">Listings</div>
@@ -429,7 +429,7 @@
 
       <div class="col-12 d-none" data-section="weather">
         <form class="card" id="weather-form">
-          <div class="card-header fw-semibold">Weather location</div>
+          <div class="card-header fw-semibold">Weather</div>
           <div class="card-body">
             <label class="form-label" for="place-q">Find a place</label>
             <div class="input-group mb-2">
@@ -459,10 +459,14 @@
               </div>
             </div>
             <div class="form-text">US locations only (weather.gov). Pick a search result to fill these in, or type coordinates. Clear both numbers to turn the weather off.</div>
+            <label class="form-label mt-4" for="weather-panel">Sponsor</label>
+            <select class="form-select" id="weather-panel" style="max-width:320px"></select>
+            <div class="form-text">Silver and black themes. The yellow and blue grids have a weather panel of their own, without a sponsor.</div>
+            <img id="weather-preview" alt="The sponsor's weather panel" class="rounded mt-2" style="width:720px;max-width:100%;aspect-ratio:10;object-fit:cover">
           </div>
           <div class="card-footer d-flex justify-content-between">
             <button type="button" class="btn btn-outline-secondary" id="weather-off">Turn weather off</button>
-            <button class="btn btn-primary">Save location</button>
+            <button class="btn btn-primary">Save weather</button>
           </div>
         </form>
       </div>
