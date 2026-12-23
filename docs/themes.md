@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-Pick one with `theme` in `config.json` or on the remote page.
+Pick one with `theme` in `config.json` or on the remote page. You can also [make your own](custom-themes.md).
 
 ![The four themes](images/themes.png)
 

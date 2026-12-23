@@ -46,6 +46,7 @@ async function run() {
   // as Windows' Notepad may save it, with a byte order mark
   fs.writeFileSync(path.join(DATA, 'config.json'), `\uFEFF${JSON.stringify(config)}`);
   execFileSync(process.execPath, [path.join(__dirname, 'make-sample.js')], { env });
+  fs.cpSync(path.join(ROOT, 'examples', 'themes', 'ocean'), path.join(DATA, 'custom', 'themes', 'ocean'), { recursive: true });
 
   app = spawn(require('electron'), [ROOT, '--enable-logging', ...process.argv.slice(2)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const s of [app.stdout, app.stderr]) s.on('data', (d) => { output += d; });
@@ -65,14 +66,14 @@ async function run() {
 
   const png = fs.readFileSync(path.join(ROOT, 'assets', 'images', 'cc_white_y.png'));
   await api('/api/logo', { method: 'POST', body: png, headers: { 'Content-Type': 'image/png' } });
-  for (const theme of ['black', 'yellow', 'blue', 'silver']) {
+  for (const theme of ['black', 'yellow', 'blue', 'ocean', 'silver']) {
     const before = (await stats()).shown.channels;
     await api('/api/settings', { method: 'POST', body: JSON.stringify({ theme }) });
     await until(`the ${theme} grid runs`, async () => { const s = await stats(); return s.shown.channels > before || s.shown; });
   }
   await until('video comes back after a restart of the page', async () => { const { video } = await stats(); return video.playing || video; });
 
-  const bad = output.split('\n').filter((l) => /ERR_FILE_NOT_FOUND|Uncaught|UnhandledPromise|Not allowed to load|guide: |^\S*Error:/.test(l));
+  const bad = output.split('\n').filter((l) => /ERR_FILE_NOT_FOUND|Uncaught|UnhandledPromise|Not allowed to load|guide: |theme[: ]|^\S*Error:/.test(l));
   if (bad.length) throw new Error(`errors in the guide's log:\n${bad.join('\n')}`);
   console.log(`ok  nothing failed to load (logo at ${pathToFileURL(path.join(DATA, 'custom', 'logo.png'))})`);
 }

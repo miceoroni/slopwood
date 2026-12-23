@@ -1,0 +1,12 @@
+{
+  "name": "Ocean",
+  "about": "Example: the silver grid in blue and teal",
+  "base": "silver",
+  "colors": {
+    "background": "#02101f",
+    "listings": { "text": "#e4f7ff", "shadow": "#00080f" },
+    "movies": "#ffe9a8",
+    "channel": "#02303f",
+    "clock": "#02303f"
+  }
+}

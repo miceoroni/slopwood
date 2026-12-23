@@ -809,3 +809,87 @@ test('zap2it grab stops when its settings change; damaged video is reported', as
   assert.equal(asked, 2);
   assert.throws(() => V.segmenter(() => {})(Buffer.alloc(16)), /damaged/);
 });
+
+test('custom themes: the example is sound, and mistakes leave out only their own part', () => {
+  const C = require('../lib/custom-themes');
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "guide's themes "));
+  const themes = path.join(data, 'custom', 'themes');
+  const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(themes, file)), { recursive: true }); fs.writeFileSync(path.join(themes, file), text); };
+  try {
+    assert.deepEqual(C.themeIds(data), []);
+    fs.cpSync(path.join(__dirname, '..', 'examples', 'themes', 'ocean'), path.join(themes, 'ocean'), { recursive: true });
+    put('mine/theme.json', JSON.stringify({ base: 'blue', blueHeader: 'nownext', sizes: { rowHeight: 60, top: 'x', depth: 1 },
+      colors: { listings: '#fff', movies: { text: 'red;} body{', shadow: 'none' }, sky: 'red' },
+      fonts: { header: '../ocean/x.ttf', clock: { file: 'c.ttf', size: 99 } } }));
+    put('mine/c.ttf', '');
+    put('mine/images/HG_Clock.png', '');
+    put('mine/images/cells/shark_1x2.png', '');
+    put('broken/theme.json', '{"base":');
+    put('silver/theme.json', '{}'); // a built-in theme's name
+    put('.hidden/theme.json', '{}');
+    assert.deepEqual(C.themeIds(data), ['broken', 'mine', 'ocean']);
+
+    const ocean = C.loadTheme(data, 'ocean');
+    assert.deepEqual([ocean.name, ocean.base, ocean.problems], ['Ocean', 'silver', []]);
+    assert.ok(Object.values(ocean.images).every((url) => url.startsWith('file:') && !url.includes("'")));
+
+    const mine = C.loadTheme(data, 'mine');
+    assert.deepEqual(mine.sizes, { rowHeight: 60 });
+    assert.deepEqual(mine.colors, { listings: { text: '#fff' }, movies: { shadow: 'none' } });
+    assert.deepEqual(Object.keys(mine.fonts), ['clock']);
+    assert.ok(mine.images['cells/shark_1x2.png']);
+    assert.equal(mine.problems.length, 7, mine.problems.join('\n'));
+
+    assert.match(C.loadTheme(data, 'broken').problems[0], /theme\.json/);
+    assert.equal(C.loadTheme(data, '../themes/mine'), null);
+
+    const run = C.applyTheme({ theme: 'mine', blueHeader: 'times', message: 'Hi' }, data);
+    assert.deepEqual(run.config, { theme: 'blue', blueHeader: 'nownext', message: 'Hi' });
+    assert.equal(run.custom.id, 'mine');
+    assert.deepEqual(C.applyTheme({ theme: 'black' }, data), { config: { theme: 'black' }, custom: null });
+    const warn = console.warn;
+    console.warn = () => {};
+    assert.equal(C.applyTheme({ theme: 'gone' }, data).config.theme, 'silver');
+    console.warn = warn;
+  } finally {
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+});
+
+test('custom themes: sizes and styles are laid over the base theme', () => {
+  const S = require('../renderer/custom-theme');
+  const { PARTS } = require('../lib/custom-themes');
+  assert.deepEqual(Object.keys(S.SELECTORS), PARTS);
+  const base = { gridTop: 240, gridHeight: 220, bar: 24, channelWidth: 148, columnWidth: 175, rowHeight: 48, pageRows: 3, expands: true };
+  assert.deepEqual(S.sized(base, {}), base);
+  const T = S.sized(base, { top: 200, rowHeight: 60, channelWidth: 240 });
+  assert.deepEqual([T.gridTop, T.gridHeight, T.columnWidth, T.pageRows], [200, 260, 160, 3]);
+  const none = { base: 'silver', colors: {}, fonts: {}, images: {} };
+  assert.equal(S.css(none, base, base), '');
+  const css = S.css({ ...none, colors: { background: '#123', clock: { text: 'red', shadow: 'none' } }, fonts: { header: { size: 20 } } }, base, T);
+  assert.match(css, /#guide #clock \{ color: red; \}/);
+  assert.match(css, /#guide \.timebar span \{ font-family: 'Custom header', sans-serif; font-size: 20px; \}/);
+  assert.match(css, /\.slot \{ width: 160px; \}/);
+});
+
+test('remote control: custom themes are listed and can be chosen', async () => {
+  const R = require('../lib/remote');
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-data-'));
+  fs.mkdirSync(path.join(data, 'custom', 'themes', 'My theme'), { recursive: true });
+  const port = 20000 + (process.pid % 2000);
+  const stop = R.startRemote({ root: path.join(__dirname, '..'), data, port, host: '127.0.0.1', getStatus: () => ({ status: {}, channels: [] }), onSettings: () => {} });
+  try {
+    await new Promise((done) => setTimeout(done, 100));
+    const url = `http://127.0.0.1:${port}/api`;
+    const state = await (await fetch(`${url}/state`)).json();
+    assert.deepEqual(state.themes, ['silver', 'black', 'yellow', 'blue', 'My theme']);
+    assert.equal(state.customThemes['My theme'].base, 'silver');
+    const set = (theme) => fetch(`${url}/settings`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'hollywood' }, body: JSON.stringify({ theme }) });
+    assert.equal((await set('My theme')).status, 200);
+    assert.equal((await set('pink')).status, 400);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(data, 'config.json'), 'utf8')).theme, 'My theme');
+  } finally {
+    stop();
+    fs.rmSync(data, { recursive: true, force: true });
+  }
+});
