@@ -630,6 +630,15 @@ test('SWO top half: text, pictures and settings', () => {
   }
 });
 
+test('remote control: every section of the page is in its menu, once', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  const all = (re) => [...html.matchAll(re)].map((m) => m[1]).sort();
+  const sections = all(/data-section="(\w+)"/g);
+  assert.ok(sections.length);
+  assert.deepEqual(all(/href="#\/(\w+)"/g), sections);
+  assert.deepEqual(all(/<form [^>]*id="(\w+)-form"/g), sections);
+});
+
 test('remote control: guide size and scene switches', () => {
   const R = require('../lib/remote');
   assert.deepEqual(R.validateSettings({ guide: 'GRID Scrolling90' }).patch, { guide: 'GRIDSCROLLING90' });
