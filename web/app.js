@@ -26,7 +26,7 @@ function showSection() {
     if (s === name) menuLink(s).setAttribute('aria-current', 'page');
     else menuLink(s).removeAttribute('aria-current');
   }
-  document.title = `${menuLink(name).firstChild.textContent} - Guide remote`;
+  document.title = `${menuLink(name).firstChild.textContent} - Slopwood Configuration Tool`;
   window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', showSection);

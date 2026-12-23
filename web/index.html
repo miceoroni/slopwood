@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Guide remote</title>
+  <title>Slopwood Configuration Tool</title>
   <link rel="stylesheet" href="/vendor/bootstrap.min.css">
   <style>
     .theme-swatch { height: 46px; border-radius: .4rem; border: 1px solid rgba(255,255,255,.15); }
@@ -14,6 +14,7 @@
     .btn-check:checked + .card { outline: 2px solid var(--bs-primary); }
     .msg-row textarea { min-height: 2.4rem; }
     .status-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .35rem; }
+    @media (max-width: 575.98px) { .navbar-brand { font-size: 1rem; } }
     @media (min-width: 992px) { #menu { width: 14rem; flex: none; align-self: flex-start; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; } }
     #menu .nav-link { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .4rem .75rem; }
     #menu .nav-link:not(.active) { color: var(--bs-body-color); }
@@ -25,9 +26,9 @@
 </head>
 <body class="bg-body-tertiary">
   <nav class="navbar bg-body border-bottom mb-4">
-    <div class="container">
-      <span class="navbar-brand fw-semibold">Guide remote</span>
-      <div class="d-flex gap-2 ms-auto">
+    <div class="container flex-nowrap">
+      <span class="navbar-brand fw-semibold text-wrap lh-sm">Slopwood Configuration Tool</span>
+      <div class="d-flex flex-shrink-0 gap-2 ms-auto">
         <button class="btn btn-outline-light btn-sm" id="refresh" title="Read xmltv.xml and messages again">Refresh<span class="d-none d-sm-inline"> listings</span></button>
         <button class="btn btn-outline-warning btn-sm" id="restart" title="Start the guide page again">Restart<span class="d-none d-sm-inline"> guide</span></button>
         <button class="btn btn-outline-light btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#menu" aria-controls="menu" aria-label="Menu">☰<span class="d-none d-sm-inline"> Menu</span></button>
