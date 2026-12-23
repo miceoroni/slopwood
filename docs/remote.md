@@ -10,6 +10,8 @@ lets you:
 - pick the **theme**, including [your own](custom-themes.md);
 - set the **guide size**: any of the GRID sizes in the [Guide height](settings.md#guide-height) table, or the theme's
   default. A small preview shows where the video and the guide go;
+- choose what the **top half of the screen** shows: the video or the [SWO cycle](top-half.md), with its screens,
+  artwork and times;
 - switch between **scrolling, Tulsa scrolling and paging**. For either kind of scrolling you set the speed and the pauses, including
   **pause every N rows** (`pauses.everyRows`, counted from the top of the lineup, for
   `pauses.seconds`). For paging you set the seconds per page;
@@ -30,7 +32,7 @@ lets you:
 
 How changes take effect:
 - Changes are saved to `config.json` and `messages.json`, so they stay after a restart.
-- A new theme, input, logo, guide size, scene list or scrolling setting restarts the guide page (a second's blank).
+- A new theme, input, logo, guide size, scene list, top half or scrolling setting restarts the guide page (a second's blank).
 - Weather and messages update in place.
 
 The `remote` section of `config.json`:

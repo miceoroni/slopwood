@@ -136,6 +136,42 @@
       </div>
 
       <div class="col-12">
+        <form class="card" id="top-form">
+          <div class="card-header fw-semibold">Top half of the screen</div>
+          <div class="card-body">
+            <div class="btn-group mb-3" role="group" aria-label="Top half of the screen">
+              <input type="radio" class="btn-check" name="topMode" id="top-video" value="video">
+              <label class="btn btn-outline-primary" for="top-video">Video</label>
+              <input type="radio" class="btn-check" name="topMode" id="top-swo" value="swo">
+              <label class="btn btn-outline-primary" for="top-swo">SWO cycle</label>
+            </div>
+            <div class="form-text mt-0 mb-3">The SWO cycle is what TV Guide's software-only guide showed instead of video: these
+              screens take turns, each naming up to three programmes from your listings. The sound of the video input keeps playing.</div>
+            <div class="row g-3" id="top-opts">
+              <div class="col-lg-6">
+                <div class="form-label">Screens</div>
+                <div class="row row-cols-2 row-cols-md-3 g-1" id="top-screens"></div>
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <label class="form-label" for="top-brand">Artwork</label>
+                <select class="form-select" id="top-brand"></select>
+                <label class="form-label mt-3" for="top-seconds">Seconds per screen</label>
+                <input class="form-control" type="number" min="6" max="300" step="1" id="top-seconds">
+                <div class="form-text">30 in the original: ten for each programme.</div>
+              </div>
+              <div class="col-sm-6 col-lg-3">
+                <label class="form-label" for="top-prime-from">Prime time starts</label>
+                <input class="form-control" type="time" id="top-prime-from" required>
+                <label class="form-label mt-3" for="top-prime-to">Prime time ends</label>
+                <input class="form-control" type="time" id="top-prime-to" required>
+              </div>
+            </div>
+          </div>
+          <div class="card-footer text-end"><button class="btn btn-primary">Save (restarts the guide)</button></div>
+        </form>
+      </div>
+
+      <div class="col-12">
         <form class="card" id="scroll-form">
           <div class="card-header fw-semibold">Scrolling</div>
           <div class="card-body">

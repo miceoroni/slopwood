@@ -107,6 +107,8 @@ const THEME_GUIDE = { silver: [240, 460], black: [366, 456], yellow: [252, 484],
 function themeGuide(theme) {
   const [top, bottom] = isGenre(theme) ? [366, 484] : THEME_GUIDE[baseOf(theme)] || [240, 460];
   const { sizes = {} } = customTheme(theme) || {};
+  // the SWO screens come with their own split of the silver grid (guideRect in renderer/guide.js)
+  if (state.settings.topHalf.mode === 'swo' && (sizes.top ?? top) === 240 && (sizes.bottom ?? bottom) === 460) return [264, 480];
   return [sizes.top ?? top, sizes.bottom ?? bottom];
 }
 
@@ -125,7 +127,29 @@ function previewGuide() {
   $('pv-guide').setAttribute('height', Math.max(0, b - top));
   $('pv-guide').setAttribute('fill', { silver: '#b0b4ba', black: '#444', yellow: '#f2c46b', blue: '#728a9e' }[baseOf(theme)] || '#b0b4ba');
   $('pv-label').setAttribute('y', top / 2);
-  $('pv-label').textContent = top < 100 ? '' : 'video';
+  $('pv-label').textContent = top < 100 ? '' : state.settings.topHalf.mode === 'swo' ? 'SWO cycle' : 'video';
+}
+
+function showTopMode() {
+  $('top-opts').classList.toggle('d-none', !$('top-swo').checked);
+}
+
+function renderTop() {
+  const t = state.settings.topHalf;
+  $(t.mode === 'swo' ? 'top-swo' : 'top-video').checked = true;
+  $('top-screens').replaceChildren(...Object.entries(state.topHalf.screens).map(([key, name]) => {
+    const col = document.createElement('div');
+    col.className = 'col form-check';
+    const input = Object.assign(document.createElement('input'), { className: 'form-check-input', type: 'checkbox', id: `top-screen-${key}`, value: key, checked: t.show.includes(key) });
+    const label = Object.assign(document.createElement('label'), { className: 'form-check-label', htmlFor: input.id, textContent: name });
+    col.append(input, label);
+    return col;
+  }));
+  $('top-brand').replaceChildren(...Object.entries(state.topHalf.brands).map(([key, name]) => new Option(name, key)));
+  $('top-brand').value = t.brand;
+  $('top-seconds').value = t.seconds;
+  [$('top-prime-from').value, $('top-prime-to').value] = t.primeTime.map((x) => x.padStart(5, '0'));
+  showTopMode();
 }
 
 function renderLayout() {
@@ -242,6 +266,7 @@ function renderSettings() {
   }
 
   renderLayout();
+  renderTop();
   renderScroll();
   $('blue-header').value = state.settings.blueHeader || 'times';
   const logo = state.settings.logo || 'network';
@@ -399,6 +424,18 @@ $('layout-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const disable = [...$('scenes').querySelectorAll('input')].filter((c) => !c.checked).map((c) => c.value);
   save('Layout', { guide: $('guide-size').value, disable }, 'Guide size and scenes saved; the guide is restarting');
+});
+for (const id of ['top-video', 'top-swo']) $(id).addEventListener('change', showTopMode);
+$('top-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const picked = [...$('top-screens').querySelectorAll('input')].filter((c) => c.checked).map((c) => c.value);
+  // an order of their own, set in config.json, stays while the same screens are ticked
+  const { show: before } = state.settings.topHalf;
+  const same = picked.length === new Set(before).size && picked.every((k) => before.includes(k));
+  const mode = $('top-swo').checked ? 'swo' : 'video';
+  save('Top half', {
+    topHalf: { mode, show: same ? before : picked, brand: $('top-brand').value, seconds: Number($('top-seconds').value), primeTime: [$('top-prime-from').value, $('top-prime-to').value] },
+  }, `${mode === 'swo' ? 'SWO cycle' : 'Video'} saved; the guide is restarting`);
 });
 $('logo-form').addEventListener('submit', (e) => {
   e.preventDefault();

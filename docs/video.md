@@ -3,7 +3,7 @@
 [Back to the README](../README.md)
 
 The top 720x240 of the frame plays whatever arrives on `video.url` (default `udp://127.0.0.1:6767`),
-normally MPEG-TS. To try it, run this in another terminal:
+normally MPEG-TS. (For the original's own screens there instead, see [The top half](top-half.md).) To try it, run this in another terminal:
 
     ffmpeg -re -f concat -safe 0 -stream_loop -1 -i playlist.txt -filter_complex "[0:v:0]scale=720:480[v1];[0:a:0]aresample=48000[a1]" -map "[v1]" -map "[a1]" -c:v mpeg2video -b:v 6M -maxrate 6M -bufsize 1835k -c:a mp2 -b:a 192k -f mpegts "udp://127.0.0.1:6767?pkt_size=1316"
 
