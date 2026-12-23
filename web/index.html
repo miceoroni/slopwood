@@ -27,7 +27,11 @@
   <nav class="navbar bg-body border-bottom mb-4">
     <div class="container">
       <span class="navbar-brand fw-semibold">Guide remote</span>
-      <button class="btn btn-outline-light btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#menu" aria-controls="menu">☰ Menu</button>
+      <div class="d-flex gap-2 ms-auto">
+        <button class="btn btn-outline-light btn-sm" id="refresh" title="Read xmltv.xml and messages again">Refresh<span class="d-none d-sm-inline"> listings</span></button>
+        <button class="btn btn-outline-warning btn-sm" id="restart" title="Start the guide page again">Restart<span class="d-none d-sm-inline"> guide</span></button>
+        <button class="btn btn-outline-light btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#menu" aria-controls="menu" aria-label="Menu">☰<span class="d-none d-sm-inline"> Menu</span></button>
+      </div>
     </div>
   </nav>
 
@@ -64,10 +68,6 @@
         <ul class="nav nav-pills flex-column mb-3">
           <li><a class="nav-link" href="/stats">Statistics</a></li>
         </ul>
-        <div class="d-grid gap-2 px-3">
-          <button class="btn btn-outline-secondary btn-sm" id="refresh" title="Read xmltv.xml and messages again">Refresh listings</button>
-          <button class="btn btn-outline-warning btn-sm" id="restart" title="Start the guide page again">Restart guide</button>
-        </div>
       </nav>
     </div>
 

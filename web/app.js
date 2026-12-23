@@ -32,7 +32,7 @@ function showSection() {
 window.addEventListener('hashchange', showSection);
 // on a phone the menu lies over the page
 $('menu').addEventListener('click', (e) => {
-  if (e.target.closest('a, #refresh, #restart')) bootstrap.Offcanvas.getInstance($('menu'))?.hide();
+  if (e.target.closest('a')) bootstrap.Offcanvas.getInstance($('menu'))?.hide();
 });
 showSection();
 
