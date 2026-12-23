@@ -14,6 +14,62 @@ const baseOf = (t) => (customTheme(t) || { base: t }).base;
 const themeName = (t) => (customTheme(t) || { name: (THEME_INFO[t] || [t])[0] }).name;
 const isGenre = (t) => baseOf(t) === 'black' && ((customTheme(t) || {}).blackStyle || $('black-style').value) === 'genre';
 
+// The menu shows one section (form) at a time; the address keeps which: #/theme
+const sections = [...document.querySelectorAll('[data-section]')].map((el) => el.dataset.section);
+const menuLink = (name) => document.querySelector(`#menu a[href="#/${name}"]`);
+function showSection() {
+  const wanted = location.hash.slice(2);
+  const name = sections.includes(wanted) ? wanted : 'theme';
+  for (const el of document.querySelectorAll('[data-section]')) el.classList.toggle('d-none', el.dataset.section !== name);
+  for (const s of sections) {
+    menuLink(s).classList.toggle('active', s === name);
+    if (s === name) menuLink(s).setAttribute('aria-current', 'page');
+    else menuLink(s).removeAttribute('aria-current');
+  }
+  document.title = `${menuLink(name).firstChild.textContent} - Slopwood Configuration Tool`;
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', showSection);
+// on a phone the menu lies over the page
+$('menu').addEventListener('click', (e) => {
+  if (e.target.closest('a')) bootstrap.Offcanvas.getInstance($('menu'))?.hide();
+});
+showSection();
+
+// Sections with changes that aren't saved. Saving another section must not lose them, as they are out of sight.
+const dirty = new Set();
+function setDirty(name, on = true) {
+  if (on) dirty.add(name); else dirty.delete(name);
+  menuLink(name).classList.toggle('dirty', on);
+}
+const NOT_SETTINGS = ['place-q', 'logo-file', 'sponsor-file', 'sponsor-name'];
+for (const type of ['input', 'change']) {
+  document.addEventListener(type, (e) => {
+    const section = e.target.closest('[data-section]');
+    if (section && !NOT_SETTINGS.includes(e.target.id)) setDirty(section.dataset.section);
+  });
+}
+/** Runs render(), which fills in every form, then puts the unsaved values back. Message blocks are left out (see load). */
+function keepUnsaved(render) {
+  const fields = [...dirty].filter((name) => name !== 'messages')
+    .flatMap((name) => [...$(`${name}-form`).querySelectorAll('input[id], select[id]')])
+    .filter((el) => !el.readOnly && el.type !== 'file')
+    .map(({ id, value, checked }) => ({ id, value, checked }));
+  render();
+  for (const { id, value, checked } of fields) {
+    const el = $(id);
+    if (!el) continue; // a theme folder that has gone
+    if (el.type === 'radio' || el.type === 'checkbox') el.checked = checked;
+    else el.value = value;
+  }
+  previewGuide();
+  previewCable();
+  previewWeather();
+  showTopMode();
+  showScrollMode();
+  showTulsaRate();
+}
+
 function toast(text, ok = true) {
   const el = $('toast');
   el.classList.toggle('text-bg-success', ok);
@@ -227,6 +283,32 @@ function renderScroll() {
   showScrollMode();
 }
 
+const weatherSponsors = () => [...$('weather-sponsors').querySelectorAll('input')].filter((c) => c.checked).map((c) => c.value);
+function previewWeather() {
+  const turns = $('weather-panel').value === 'turns';
+  $('weather-sponsors').classList.toggle('d-none', !turns);
+  $('weather-preview').replaceChildren(...(turns ? weatherSponsors() : [$('weather-panel').value]).map((id) => {
+    const picture = (of) => Object.assign(document.createElement('img'), { src: `/weather-panel/${encodeURIComponent(of)}`, alt: `${state.weatherPanels[of]} weather panel`, className: 'rounded w-100' });
+    const panel = picture(id);
+    panel.style.cssText = 'aspect-ratio:10;object-fit:cover';
+    if (!id.startsWith('own:')) return panel;
+    // as in the guide (weatherPanel in renderer/guide.js): a wide image is the panel, another a logo on a plain one
+    const box = document.createElement('div');
+    box.className = 'position-relative';
+    panel.style.objectFit = 'fill';
+    panel.addEventListener('load', () => {
+      if (panel.naturalWidth >= panel.naturalHeight * 7) return;
+      const plain = picture('network');
+      plain.style.cssText = 'aspect-ratio:10;object-fit:cover';
+      plain.alt = '';
+      panel.className = 'position-absolute top-0 start-0 h-100 rounded-start';
+      panel.style.cssText = 'width:40.3%;object-fit:contain;background:#f4f4f4;padding:.8% 1.7% .8% 8.3%';
+      box.prepend(plain);
+    }, { once: true });
+    box.append(panel);
+    return box;
+  }));
+}
 const previewCable = () => { $('cable-preview').src = `/cobrand/${$('cable-company').value}`; };
 
 function renderSettings() {
@@ -243,7 +325,7 @@ function renderSettings() {
     const own = customTheme(t);
     const about = own ? own.about || `Your theme, based on ${themeName(own.base)}` : THEME_INFO[t][1];
     const col = document.createElement('div');
-    col.className = "col-sm-6 col-xl-3";
+    col.className = "col-6 col-xl-3";
     col.innerHTML = `<input type="radio" class="btn-check" name="theme" autocomplete="off">
       <label class="card p-2 h-100" role="button"><div class="theme-swatch mb-2"></div>
       <div class="fw-semibold"></div><div class="small text-body-secondary"></div></label>`;
@@ -303,6 +385,26 @@ function renderSettings() {
   $('weather-lon').value = weather.lon ?? '';
   $('weather-city').value = weather.city || '';
   $('weather-units').value = weather.units || 'F';
+  $('weather-panel').replaceChildren(...Object.entries(state.weatherPanels).map(([id, name]) => new Option(name, id)), new Option('Take turns', 'turns'));
+  $('weather-panel').value = weather.background;
+  $('weather-sponsors').replaceChildren(...Object.entries(state.weatherPanels).map(([key, name]) => {
+    const col = document.createElement('div');
+    col.className = 'col form-check';
+    const input = Object.assign(document.createElement('input'), { className: 'form-check-input', type: 'checkbox', id: `weather-sponsor-${key}`, value: key, checked: weather.sponsors.includes(key) });
+    const label = Object.assign(document.createElement('label'), { className: 'form-check-label', htmlFor: input.id, textContent: name });
+    col.append(input, label);
+    return col;
+  }));
+  previewWeather();
+
+  const own = Object.entries(state.weatherPanels).filter(([id]) => id.startsWith('own:'));
+  $('own-sponsors').replaceChildren(...own.map(([id, name]) => {
+    const row = Object.assign(document.createElement('li'), { className: 'list-group-item d-flex justify-content-between align-items-center text-break', textContent: name });
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-sm btn-outline-danger ms-2', textContent: 'Remove', ariaLabel: `Remove ${name}` });
+    remove.addEventListener('click', () => removeSponsor(id, name));
+    row.append(remove);
+    return row;
+  }));
 
   const list = $('channel-list');
   list.replaceChildren(...(state.channels || []).map((c) => {
@@ -337,7 +439,7 @@ function addMessage(m = {}) {
     ch.required = anchored;
   };
   node.querySelector('[data-k=where]').addEventListener('change', sync);
-  node.querySelector('[data-remove]').addEventListener('click', () => { node.remove(); emptyNote(); });
+  node.querySelector('[data-remove]').addEventListener('click', () => { node.remove(); emptyNote(); setDirty('messages'); });
   sync();
   $('messages').append(node);
   emptyNote();
@@ -368,12 +470,13 @@ async function load(all = true) {
   state = await api('GET', '/api/state');
   renderStatus();
   renderFetch();
-  if (all) { renderSettings(); renderMessages(); }
+  if (all) { keepUnsaved(renderSettings); if (!dirty.has('messages')) renderMessages(); }
 }
 
-async function save(what, body, done) {
+async function save(section, what, body, done) {
   try {
     await api('POST', '/api/settings', body);
+    setDirty(section, false);
     toast(done);
     await load();
   } catch (err) {
@@ -383,22 +486,24 @@ async function save(what, body, done) {
 
 $('video-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  save('Input', { video: { url: $('video-url').value.trim(), fit: $('video-fit').value, letterbox: $('video-letterbox').checked, enhanced: $('video-enhanced').checked } },
+  save('video', 'Input', { video: { url: $('video-url').value.trim(), fit: $('video-fit').value, letterbox: $('video-letterbox').checked, enhanced: $('video-enhanced').checked } },
     'Input saved; the guide is restarting with it');
 });
 $('theme-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const picked = document.querySelector('input[name=theme]:checked');
   if (picked) {
-    save('Theme', { theme: picked.value, blueHeader: $('blue-header').value, blackStyle: $('black-style').value, specialCells: $('special-cells').value },
+    save('theme', 'Theme', { theme: picked.value, blueHeader: $('blue-header').value, blackStyle: $('black-style').value, specialCells: $('special-cells').value },
       `Theme set to ${themeName(picked.value)}`);
   }
 });
 $('weather-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  save('Weather', { weather: { lat: $('weather-lat').value, lon: $('weather-lon').value, city: $('weather-city').value, units: $('weather-units').value } },
-    'Weather location saved');
+  const turns = $('weather-panel').value === 'turns';
+  save('weather', 'Weather', { weather: { ...(turns ? { sponsors: weatherSponsors() } : {}), lat: $('weather-lat').value, lon: $('weather-lon').value, city: $('weather-city').value, units: $('weather-units').value, background: $('weather-panel').value } },
+    'Weather saved');
 });
+for (const id of ['weather-panel', 'weather-sponsors']) $(id).addEventListener('change', previewWeather);
 $('guide-size').addEventListener('change', previewGuide);
 for (const id of ['mode-page', 'mode-continuous', 'mode-tulsa']) $(id).addEventListener('change', showScrollMode);
 for (const id of ['tulsa-lines', 'tulsa-fields']) $(id).addEventListener('input', showTulsaRate);
@@ -407,7 +512,7 @@ $('scroll-form').addEventListener('submit', (e) => {
   const pauses = { everyRows: Number($('pause-rows').value) || 0, seconds: Number($('pause-secs').value) || 3 };
   for (const k of PAUSE_FLAGS) pauses[k] = $(`pause-${k}`).checked;
   const mode = ['page', 'tulsa'].find((m) => $(`mode-${m}`).checked) || 'continuous';
-  save('Scrolling', {
+  save('scroll', 'Scrolling', {
     scrollMode: mode, tulsa: { lines: Number($('tulsa-lines').value) || 1, fields: Number($('tulsa-fields').value) || 3 },
     scrollSpeed: Number($('scroll-speed').value) || 22,
     pageSeconds: Number($('page-secs').value) || 7, pauses,
@@ -418,12 +523,13 @@ for (const [id, on] of [['scenes-all', true], ['scenes-none', false]]) {
   $(id).addEventListener('click', (e) => {
     e.preventDefault();
     for (const c of $('scenes').querySelectorAll('input')) c.checked = on;
+    setDirty('layout');
   });
 }
 $('layout-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const disable = [...$('scenes').querySelectorAll('input')].filter((c) => !c.checked).map((c) => c.value);
-  save('Layout', { guide: $('guide-size').value, disable }, 'Guide size and scenes saved; the guide is restarting');
+  save('layout', 'Layout', { guide: $('guide-size').value, disable }, 'Guide size and scenes saved; the guide is restarting');
 });
 for (const id of ['top-video', 'top-swo']) $(id).addEventListener('change', showTopMode);
 $('top-form').addEventListener('submit', (e) => {
@@ -433,14 +539,14 @@ $('top-form').addEventListener('submit', (e) => {
   const { show: before } = state.settings.topHalf;
   const same = picked.length === new Set(before).size && picked.every((k) => before.includes(k));
   const mode = $('top-swo').checked ? 'swo' : 'video';
-  save('Top half', {
+  save('top', 'Top half', {
     topHalf: { mode, show: same ? before : picked, brand: $('top-brand').value, seconds: Number($('top-seconds').value), primeTime: [$('top-prime-from').value, $('top-prime-to').value] },
   }, `${mode === 'swo' ? 'SWO cycle' : 'Video'} saved; the guide is restarting`);
 });
 $('logo-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const picked = document.querySelector('input[name=logo]:checked');
-  if (picked) save('Logo', { logo: picked.value, cableCompany: $('cable-company').value }, 'Logo choice saved');
+  if (picked) save('logo', 'Logo', { logo: picked.value, cableCompany: $('cable-company').value }, 'Logo choice saved');
 });
 $('cable-company').addEventListener('change', () => { $('logo-cable').checked = true; previewCable(); });
 $('logo-file').addEventListener('change', async () => {
@@ -457,6 +563,7 @@ $('logo-file').addEventListener('change', async () => {
     if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
     toast('Logo uploaded; the guide is restarting with it');
     $('logo-file').value = '';
+    setDirty('logo', false);
     await load();
   } catch (err) {
     toast(`Logo: ${err.message}`, false);
@@ -491,8 +598,9 @@ async function searchPlace() {
         $('weather-lat').value = p.lat;
         $('weather-lon').value = p.lon;
         $('weather-city').value = p.name;
+        setDirty('weather');
         list.replaceChildren();
-        toast(`${p.label} picked. Save location to use it.`);
+        toast(`${p.label} picked. Save weather to use it.`);
       });
       list.append(b);
     }
@@ -507,7 +615,7 @@ $('place-q').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.pre
 
 $('xmltv-form').addEventListener('submit', (e) => {
   e.preventDefault();
-  save('Listings', { xmltv: { url: $('xmltv-url').value.trim(), refreshMinutes: Number($('xmltv-every').value) || 60 } },
+  save('xmltv', 'Listings', { xmltv: { url: $('xmltv-url').value.trim(), refreshMinutes: Number($('xmltv-every').value) || 60 } },
     $('xmltv-url').value.trim() ? 'Listings address saved; fetching now' : 'Listings download turned off');
 });
 $('xmltv-now').addEventListener('click', async () => {
@@ -531,7 +639,7 @@ $('zap-form').addEventListener('submit', (e) => {
     username: $('zap-user').value.trim(),
   };
   if ($('zap-pass').value) zap2it.password = $('zap-pass').value;
-  save('Zap2it', { zap2it }, zap2it.enabled ? 'Zap2it settings saved; grabbing now' : 'Zap2it settings saved (grabber off)')
+  save('zap', 'Zap2it', { zap2it }, zap2it.enabled ? 'Zap2it settings saved; grabbing now' : 'Zap2it settings saved (grabber off)')
     .then(() => setTimeout(() => load(false).catch(() => {}), 1500));
 });
 $('zap-find').addEventListener('click', async () => {
@@ -563,6 +671,7 @@ $('zap-find').addEventListener('click', async () => {
         $('zap-lineup').value = p.lineupId;
         $('zap-headend').value = p.headendId;
         $('zap-device').value = p.device;
+        setDirty('zap');
         box.replaceChildren();
         toast(`${p.name} picked. Save to use it.`);
       });
@@ -593,19 +702,64 @@ for (const [id, off] of [['token-new', false], ['token-off', true]]) {
   });
 }
 
+// The guide uses a new sponsor straight away, so the form shows what is in use even if it has unsaved changes.
+async function sponsorsChanged() {
+  await load();
+  $('weather-panel').value = state.settings.weather.background;
+  previewWeather();
+}
+async function addSponsor() {
+  const file = $('sponsor-file').files[0];
+  if (!file) { toast('Choose an image first', false); return; }
+  if (file.size > 2 * 1024 * 1024) { toast('Sponsor: the file is over 2 MB', false); return; }
+  const name = $('sponsor-name').value.trim() || file.name.replace(/\.[^.]*$/, '');
+  $('sponsor-add').disabled = true;
+  try {
+    const res = await fetch(`/api/sponsor?name=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Requested-With': 'hollywood' },
+      body: file,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    toast('Sponsor added; the guide is restarting with it');
+    $('sponsor-file').value = '';
+    $('sponsor-name').value = '';
+    await sponsorsChanged();
+  } catch (err) {
+    toast(`Sponsor: ${err.message}`, false);
+  } finally {
+    $('sponsor-add').disabled = false;
+  }
+}
+async function removeSponsor(id, name) {
+  if (!window.confirm(`Remove ${name}? Its image is deleted.`)) return;
+  try {
+    await api('POST', '/api/sponsor/remove', { id });
+    toast(`${name} removed`);
+    await sponsorsChanged();
+  } catch (err) {
+    toast(`Sponsor: ${err.message}`, false);
+  }
+}
+$('sponsor-add').addEventListener('click', addSponsor);
+$('sponsor-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSponsor(); } });
+
 $('weather-off').addEventListener('click', () => {
   $('weather-lat').value = '';
   $('weather-lon').value = '';
-  save('Weather', { weather: { lat: '', lon: '' } }, 'Weather turned off');
+  save('weather', 'Weather', { weather: { lat: '', lon: '' } }, 'Weather turned off');
 });
 $('add-message').addEventListener('click', () => {
   addMessage();
+  setDirty('messages');
   $('messages').lastElementChild.querySelector('textarea').focus();
 });
 $('messages-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {
     const r = await api('PUT', '/api/messages', collectMessages());
+    setDirty('messages', false);
     toast(`${r.count} message${r.count === 1 ? '' : 's'} saved`);
     await load();
   } catch (err) {

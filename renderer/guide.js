@@ -197,13 +197,40 @@ function weatherBar() {
   return bar;
 }
 
+/** The weather panels to show, in turn: { file, top }, or { url, whole } for the user's own sponsors. */
+function weatherArt() {
+  const own = config.ownSponsors || [];
+  return WeatherPanels.shown(config.weather, own.map((o) => o.id)).map((id) => WeatherPanels.PANELS[id] || own.find((o) => o.id === id));
+}
+const weatherFiles = () => [...new Set(['weather_bkg_tvgn.png', ...weatherArt().map((p) => p.file).filter(Boolean)])];
+/** Loads the user's own sponsors that are in use, and finds out which are whole panels. */
+const preloadOwnSponsors = () => Promise.all(weatherArt().filter((p) => p.url).map(async (p) => {
+  p.image = new Image();
+  p.image.src = p.url;
+  await p.image.decode().catch(() => console.warn(`guide: the weather sponsor "${p.id.slice(4)}" can't be shown`));
+  p.whole = WeatherPanels.isWhole(p.image.naturalWidth, p.image.naturalHeight || 1);
+}));
+let weatherTurn = 0; // sponsors take turns, one each time the weather comes by
+
 /** The 72-line panel: "Today" with current conditions, then the next three days. */
 function weatherPanel() {
   if (T.images.weatherIcon) return cellWeather();
   if (T.images.blueWeather) return blueWeather();
   const panel = el('div', 'weather');
-  const bg = (config.weather && config.weather.background) === 'channel' ? 'weather_bkg_generic.png' : 'weather_bkg_tvgn.png';
-  panel.style.backgroundImage = `url('${artUrl(bg)}')`;
+  const panels = weatherArt();
+  const { url, whole, file, top } = panels[weatherTurn++ % panels.length];
+  if (whole) {
+    panel.style.background = `url('${url}') 0 0 / 100% 100%`;
+  } else {
+    const base = url ? WeatherPanels.PANELS.network : { file, top };
+    panel.style.backgroundImage = `url('${artUrl(base.file)}')`;
+    panel.style.backgroundPositionY = `${-base.top}px`;
+  }
+  if (url && !whole) {
+    const logo = el('div', 'wxsponsor');
+    logo.style.backgroundImage = `url('${url}')`;
+    panel.append(logo);
+  }
   if (!weather) return panel;
   const temp = (t) => (t === null || t === undefined ? '' : String(t));
   const boxes = [
@@ -1015,13 +1042,13 @@ function preloadArt() {
     ? ['wthrcell3_sx6.png', T.images.timebar, T.images.banner, T.images.titleBar.file, T.images.logo.file,
       ...['movie', 'sports', 'dmp', 'dppv', 'sbs'].map((k) => `ps_${k}_summary_sx2.png`)]
     : T.images.summaryBadge
-    ? [T.images.tab('purple'), 'weather_bkg_tvgn.png', 'weather_bkg_generic.png', ...['movies', 'sports'].map((k) => T.images.cell(k, 3, 2, true))]
+    ? [T.images.tab('purple'), ...weatherFiles(), ...['movies', 'sports'].map((k) => T.images.cell(k, 3, 2, true))]
     : T.expands
-    ? ['ng_family_header_text_sx1.png', 'ng_green_header_text_sx1.png', 'weather_bkg_tvgn.png', 'weather_bkg_generic.png',
+    ? ['ng_family_header_text_sx1.png', 'ng_green_header_text_sx1.png', ...weatherFiles(),
       ...['purple', 'green', 'family', 'grey', 'hotlist', 'olympics', 'red', 'sponsored'].map(T.images.tab),
       'ng_sbs_summary_sx1.png', 'ng_hotlist_header_text_sx1.png', 'grd_hl_bkg.png', 'grd_mp_bkg.png', ...['hl', 'ff', 'mp', 'sps'].map((k) => `grd_${k}_hdr_banner.png`), 'win_olymp_events.png',
       ...['pre', 'kids', 'tween', 'teen', 'fam'].map((a) => `ng_family_${a}_summary_sx1.png`)]
-    : [T.images.tab('purple'), 'weather_bkg_tvgn.png', 'weather_bkg_generic.png'];
+    : [T.images.tab('purple'), ...weatherFiles()];
   art = files.map((file) => img(file));
   return Promise.all(art.map((node) => node.decode().catch(() => {})));
 }
@@ -1093,7 +1120,7 @@ async function applyCustom(base) {
 (async function start() {
   const init = await window.guide.init();
   custom = init.custom;
-  config = { ...config, ...init.config };
+  config = { ...config, ...init.config, ownSponsors: init.ownSponsors || [] };
   // set by hand to something that isn't a number, these would stop the guide
   config.scrollSpeed = Number(config.scrollSpeed) > 0 ? Number(config.scrollSpeed) : 22;
   config.pageSeconds = Number(config.pageSeconds) > 0 ? Number(config.pageSeconds) : 7;
@@ -1159,7 +1186,7 @@ async function applyCustom(base) {
   }
   await Promise.all([...document.fonts].map((f) => f.load()));
   // Badge widths affect line wrapping, so have them decoded before the first rows are measured.
-  await Promise.all([preloadBadges(), preloadArt()]);
+  await Promise.all([preloadBadges(), preloadArt(), preloadOwnSponsors()]);
   windowStart = Layout.windowStart(now());
   weather = await window.guide.getWeather();
   window.guide.onWeather((summary) => { weather = summary; });

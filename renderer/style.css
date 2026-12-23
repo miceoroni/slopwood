@@ -36,10 +36,12 @@ img { display: block; position: absolute; }
 /* the weather header is centred over the whole tab: [148,0,720,24] */
 .timebar.weatherbar .title { left: var(--channel-width, 148px); width: calc(720px - var(--channel-width, 148px)); padding-left: 0; }
 
-/* Weather panel [0,bar,720,bar+72]. The stored background is 116 lines with its glass boxes at
-   lines 37-93; the 72-line rectangle is aligned on the boxes. Text: DIN Medium 16, white,
+/* Weather panel [0,bar,720,bar+72]. TV Guide's own backgrounds are 116 lines with the glass boxes at
+   lines 37-93; the 72-line rectangle is aligned on the boxes (lib/weather-panels.js). The sponsors' are 72. Text: DIN Medium 16, white,
    line spacing -2, no shadow. */
-.weather { position: relative; width: 720px; height: 72px; background: #000 no-repeat 0 -29px; }
+.weather { position: relative; width: 720px; height: 72px; background: #000 no-repeat 0 0; }
+.wxsponsor { position: absolute; left: 0; top: 0; width: 290px; height: 72px; background: #f4f4f4 center / contain no-repeat;
+  background-origin: content-box; box-sizing: border-box; padding: 6px 12px 6px 60px; } /* a user's own logo, clear of the overscan */
 .wxbox { position: absolute; top: 0; width: 76px; height: 72px; display: flex; flex-direction: column;
   align-items: center; justify-content: center; color: #fff; text-shadow: none;
   font: 16px/14px 'DIN Medium 16', sans-serif; letter-spacing: 1px; }

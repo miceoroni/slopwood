@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Guide remote</title>
+  <title>Slopwood Configuration Tool</title>
   <link rel="stylesheet" href="/vendor/bootstrap.min.css">
   <style>
     .theme-swatch { height: 46px; border-radius: .4rem; border: 1px solid rgba(255,255,255,.15); }
@@ -14,30 +14,74 @@
     .btn-check:checked + .card { outline: 2px solid var(--bs-primary); }
     .msg-row textarea { min-height: 2.4rem; }
     .status-dot { display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; margin-right: .35rem; }
+    @media (max-width: 575.98px) { .navbar-brand { font-size: 1rem; } }
+    @media (min-width: 992px) { #menu { width: 14rem; flex: none; align-self: flex-start; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; } }
+    #menu .nav-link { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .4rem .75rem; }
+    #menu .nav-link:not(.active) { color: var(--bs-body-color); }
+    #menu .nav-link:not(.active):hover { background: var(--bs-secondary-bg); }
+    /* a section with changes that aren't saved yet */
+    #menu .nav-link .unsaved { display: none; }
+    #menu .nav-link.dirty .unsaved { display: inline; }
   </style>
 </head>
 <body class="bg-body-tertiary">
   <nav class="navbar bg-body border-bottom mb-4">
-    <div class="container">
-      <span class="navbar-brand fw-semibold">Guide remote</span>
-      <div class="d-flex gap-2">
-        <a class="btn btn-outline-secondary btn-sm" href="/stats">Statistics</a>
-        <button class="btn btn-outline-secondary btn-sm" id="refresh" title="Read xmltv.xml and messages again">Refresh listings</button>
-        <button class="btn btn-outline-warning btn-sm" id="restart" title="Start the guide page again">Restart guide</button>
+    <div class="container flex-nowrap">
+      <span class="navbar-brand fw-semibold text-wrap lh-sm">Slopwood Configuration Tool</span>
+      <div class="d-flex flex-shrink-0 gap-2 ms-auto">
+        <button class="btn btn-outline-light btn-sm" id="refresh" title="Read xmltv.xml and messages again">Refresh<span class="d-none d-sm-inline"> listings</span></button>
+        <button class="btn btn-outline-warning btn-sm" id="restart" title="Start the guide page again">Restart<span class="d-none d-sm-inline"> guide</span></button>
+        <button class="btn btn-outline-light btn-sm d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#menu" aria-controls="menu" aria-label="Menu">☰<span class="d-none d-sm-inline"> Menu</span></button>
       </div>
     </div>
   </nav>
 
-  <main class="container pb-5">
+  <div class="container d-lg-flex gap-4">
+    <div class="offcanvas-lg offcanvas-end" tabindex="-1" id="menu" aria-labelledby="menu-title">
+      <div class="offcanvas-header">
+        <h2 class="offcanvas-title h5" id="menu-title">Menu</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#menu" aria-label="Close"></button>
+      </div>
+      <nav class="offcanvas-body d-block" aria-label="Sections">
+        <div class="small text-body-secondary text-uppercase fw-semibold px-2 ms-1 mb-1" id="menu-picture">Picture</div>
+        <ul class="nav nav-pills flex-column mb-3" aria-labelledby="menu-picture">
+          <li><a class="nav-link" href="#/theme">Theme<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+          <li><a class="nav-link" href="#/layout">Guide size and scenes<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+          <li><a class="nav-link" href="#/scroll">Scrolling<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+        </ul>
+        <div class="small text-body-secondary text-uppercase fw-semibold px-2 ms-1 mb-1" id="menu-top-half">Top half</div>
+        <ul class="nav nav-pills flex-column mb-3" aria-labelledby="menu-top-half">
+          <li><a class="nav-link" href="#/top">Top half of the screen<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+          <li><a class="nav-link" href="#/video">Video input<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+        </ul>
+        <div class="small text-body-secondary text-uppercase fw-semibold px-2 ms-1 mb-1" id="menu-in-the-grid">In the grid</div>
+        <ul class="nav nav-pills flex-column mb-3" aria-labelledby="menu-in-the-grid">
+          <li><a class="nav-link" href="#/logo">Station-break logo<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+          <li><a class="nav-link" href="#/weather">Weather<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+          <li><a class="nav-link" href="#/messages">Message blocks<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+        </ul>
+        <div class="small text-body-secondary text-uppercase fw-semibold px-2 ms-1 mb-1" id="menu-listings">Listings</div>
+        <ul class="nav nav-pills flex-column mb-3" aria-labelledby="menu-listings">
+          <li><a class="nav-link" href="#/xmltv">Listings source<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+          <li><a class="nav-link" href="#/zap">Zap2it grabber<span class="unsaved badge text-bg-warning">not saved</span></a></li>
+        </ul>
+        <div class="small text-body-secondary text-uppercase fw-semibold px-2 ms-1 mb-1">Guide</div>
+        <ul class="nav nav-pills flex-column mb-3">
+          <li><a class="nav-link" href="/stats">Statistics</a></li>
+        </ul>
+      </nav>
+    </div>
+
+  <main class="flex-grow-1 pb-5" style="min-width:0">
     <div class="row g-4">
       <div class="col-12">
         <div class="card">
-          <div class="card-body d-flex flex-wrap gap-4 small" id="status">Loading…</div>
+          <div class="card-body d-flex flex-wrap column-gap-4 row-gap-2 small" id="status">Loading…</div>
         </div>
       </div>
 
-      <div class="col-lg-6">
-        <form class="card h-100" id="video-form">
+      <div class="col-12 d-none" data-section="video">
+        <form class="card" id="video-form">
           <div class="card-header fw-semibold">Video input</div>
           <div class="card-body">
             <label class="form-label" for="video-url">Address</label>
@@ -69,8 +113,8 @@
         </form>
       </div>
 
-      <div class="col-lg-6">
-        <form class="card h-100" id="theme-form">
+      <div class="col-12 d-none" data-section="theme">
+        <form class="card" id="theme-form">
           <div class="card-header fw-semibold">Theme</div>
           <div class="card-body">
             <div class="row g-3" id="themes"></div>
@@ -105,7 +149,7 @@
         </form>
       </div>
 
-      <div class="col-12">
+      <div class="col-12 d-none" data-section="layout">
         <form class="card" id="layout-form">
           <div class="card-header fw-semibold">Guide size and scenes</div>
           <div class="card-body">
@@ -135,7 +179,7 @@
         </form>
       </div>
 
-      <div class="col-12">
+      <div class="col-12 d-none" data-section="top">
         <form class="card" id="top-form">
           <div class="card-header fw-semibold">Top half of the screen</div>
           <div class="card-body">
@@ -171,7 +215,7 @@
         </form>
       </div>
 
-      <div class="col-12">
+      <div class="col-12 d-none" data-section="scroll">
         <form class="card" id="scroll-form">
           <div class="card-header fw-semibold">Scrolling</div>
           <div class="card-body">
@@ -234,7 +278,7 @@
         </form>
       </div>
 
-      <div class="col-12">
+      <div class="col-12 d-none" data-section="xmltv">
         <form class="card" id="xmltv-form">
           <div class="card-header fw-semibold">Listings source</div>
           <div class="card-body">
@@ -273,7 +317,7 @@
         </form>
       </div>
 
-      <div class="col-12">
+      <div class="col-12 d-none" data-section="zap">
         <form class="card" id="zap-form">
           <div class="card-header d-flex justify-content-between align-items-center">
             <span class="fw-semibold">Zap2it grabber (built in)</span>
@@ -344,7 +388,7 @@
         </form>
       </div>
 
-      <div class="col-12">
+      <div class="col-12 d-none" data-section="logo">
         <form class="card" id="logo-form">
           <div class="card-header fw-semibold">Station-break logo</div>
           <div class="card-body">
@@ -383,9 +427,9 @@
         </form>
       </div>
 
-      <div class="col-12">
+      <div class="col-12 d-none" data-section="weather">
         <form class="card" id="weather-form">
-          <div class="card-header fw-semibold">Weather location</div>
+          <div class="card-header fw-semibold">Weather</div>
           <div class="card-body">
             <label class="form-label" for="place-q">Find a place</label>
             <div class="input-group mb-2">
@@ -415,15 +459,31 @@
               </div>
             </div>
             <div class="form-text">US locations only (weather.gov). Pick a search result to fill these in, or type coordinates. Clear both numbers to turn the weather off.</div>
+            <label class="form-label mt-4" for="weather-panel">Sponsor</label>
+            <select class="form-select" id="weather-panel" style="max-width:320px"></select>
+            <div class="form-text">Silver and black themes. The yellow and blue grids have a weather panel of their own, without a sponsor. With Take turns, the next one shows each time the weather comes by.</div>
+            <div class="row row-cols-1 row-cols-sm-2 g-1 mt-2 d-none" id="weather-sponsors" role="group" aria-label="Sponsors that take turns" style="max-width:720px"></div>
+            <div class="d-grid gap-2 mt-2" id="weather-preview" style="max-width:720px"></div>
+            <div class="mt-4" style="max-width:720px">
+              <label class="form-label" for="sponsor-file">Add your own sponsor</label>
+              <div class="row g-2">
+                <div class="col-sm-6"><input class="form-control" type="file" id="sponsor-file" accept="image/png,image/jpeg,image/gif,image/webp"></div>
+                <div class="col"><input class="form-control" id="sponsor-name" maxlength="40" placeholder="Name" aria-label="Sponsor name" autocomplete="off"></div>
+                <div class="col-auto"><button type="button" class="btn btn-outline-primary" id="sponsor-add">Upload</button></div>
+              </div>
+              <div class="form-text">PNG, JPEG, GIF or WebP, up to 2 MB. A logo goes on the left, on white. An image at least seven times as wide as
+                it is high fills the whole panel: make it 720 × 72, with the forecast over x 297 to 649.</div>
+              <ul class="list-group mt-2" id="own-sponsors"></ul>
+            </div>
           </div>
           <div class="card-footer d-flex justify-content-between">
             <button type="button" class="btn btn-outline-secondary" id="weather-off">Turn weather off</button>
-            <button class="btn btn-primary">Save location</button>
+            <button class="btn btn-primary">Save weather</button>
           </div>
         </form>
       </div>
 
-      <div class="col-12">
+      <div class="col-12 d-none" data-section="messages">
         <form class="card" id="messages-form">
           <div class="card-header d-flex justify-content-between align-items-center">
             <span class="fw-semibold">Message blocks</span>
@@ -438,6 +498,7 @@
       </div>
     </div>
   </main>
+  </div>
 
   <template id="message-template">
     <div class="msg-row border rounded p-3 mb-3">
