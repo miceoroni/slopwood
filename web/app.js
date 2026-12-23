@@ -42,7 +42,7 @@ function setDirty(name, on = true) {
   if (on) dirty.add(name); else dirty.delete(name);
   menuLink(name).classList.toggle('dirty', on);
 }
-const NOT_SETTINGS = ['place-q', 'logo-file'];
+const NOT_SETTINGS = ['place-q', 'logo-file', 'sponsor-file', 'sponsor-name'];
 for (const type of ['input', 'change']) {
   document.addEventListener(type, (e) => {
     const section = e.target.closest('[data-section]');
@@ -288,9 +288,25 @@ function previewWeather() {
   const turns = $('weather-panel').value === 'turns';
   $('weather-sponsors').classList.toggle('d-none', !turns);
   $('weather-preview').replaceChildren(...(turns ? weatherSponsors() : [$('weather-panel').value]).map((id) => {
-    const panel = Object.assign(document.createElement('img'), { src: `/weather-panel/${id}`, alt: `${state.weatherPanels[id]} weather panel`, className: 'rounded w-100' });
+    const picture = (of) => Object.assign(document.createElement('img'), { src: `/weather-panel/${encodeURIComponent(of)}`, alt: `${state.weatherPanels[of]} weather panel`, className: 'rounded w-100' });
+    const panel = picture(id);
     panel.style.cssText = 'aspect-ratio:10;object-fit:cover';
-    return panel;
+    if (!id.startsWith('own:')) return panel;
+    // as in the guide (weatherPanel in renderer/guide.js): a wide image is the panel, another a logo on a plain one
+    const box = document.createElement('div');
+    box.className = 'position-relative';
+    panel.style.objectFit = 'fill';
+    panel.addEventListener('load', () => {
+      if (panel.naturalWidth >= panel.naturalHeight * 7) return;
+      const plain = picture('network');
+      plain.style.cssText = 'aspect-ratio:10;object-fit:cover';
+      plain.alt = '';
+      panel.className = 'position-absolute top-0 start-0 h-100 rounded-start';
+      panel.style.cssText = 'width:40.3%;object-fit:contain;background:#f4f4f4;padding:.8% 1.7% .8% 8.3%';
+      box.prepend(plain);
+    }, { once: true });
+    box.append(panel);
+    return box;
   }));
 }
 const previewCable = () => { $('cable-preview').src = `/cobrand/${$('cable-company').value}`; };
@@ -380,6 +396,15 @@ function renderSettings() {
     return col;
   }));
   previewWeather();
+
+  const own = Object.entries(state.weatherPanels).filter(([id]) => id.startsWith('own:'));
+  $('own-sponsors').replaceChildren(...own.map(([id, name]) => {
+    const row = Object.assign(document.createElement('li'), { className: 'list-group-item d-flex justify-content-between align-items-center text-break', textContent: name });
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'btn btn-sm btn-outline-danger ms-2', textContent: 'Remove', ariaLabel: `Remove ${name}` });
+    remove.addEventListener('click', () => removeSponsor(id, name));
+    row.append(remove);
+    return row;
+  }));
 
   const list = $('channel-list');
   list.replaceChildren(...(state.channels || []).map((c) => {
@@ -676,6 +701,49 @@ for (const [id, off] of [['token-new', false], ['token-off', true]]) {
     } catch (err) { toast(err.message, false); }
   });
 }
+
+// The guide uses a new sponsor straight away, so the form shows what is in use even if it has unsaved changes.
+async function sponsorsChanged() {
+  await load();
+  $('weather-panel').value = state.settings.weather.background;
+  previewWeather();
+}
+async function addSponsor() {
+  const file = $('sponsor-file').files[0];
+  if (!file) { toast('Choose an image first', false); return; }
+  if (file.size > 2 * 1024 * 1024) { toast('Sponsor: the file is over 2 MB', false); return; }
+  const name = $('sponsor-name').value.trim() || file.name.replace(/\.[^.]*$/, '');
+  $('sponsor-add').disabled = true;
+  try {
+    const res = await fetch(`/api/sponsor?name=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-Requested-With': 'hollywood' },
+      body: file,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    toast('Sponsor added; the guide is restarting with it');
+    $('sponsor-file').value = '';
+    $('sponsor-name').value = '';
+    await sponsorsChanged();
+  } catch (err) {
+    toast(`Sponsor: ${err.message}`, false);
+  } finally {
+    $('sponsor-add').disabled = false;
+  }
+}
+async function removeSponsor(id, name) {
+  if (!window.confirm(`Remove ${name}? Its image is deleted.`)) return;
+  try {
+    await api('POST', '/api/sponsor/remove', { id });
+    toast(`${name} removed`);
+    await sponsorsChanged();
+  } catch (err) {
+    toast(`Sponsor: ${err.message}`, false);
+  }
+}
+$('sponsor-add').addEventListener('click', addSponsor);
+$('sponsor-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSponsor(); } });
 
 $('weather-off').addEventListener('click', () => {
   $('weather-lat').value = '';

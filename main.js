@@ -7,6 +7,7 @@ const { parseXmltv } = require('./lib/xmltv');
 const { startVideo } = require('./lib/video');
 const { startWeather } = require('./lib/weather');
 const WeatherPanels = require('./lib/weather-panels');
+const OwnSponsors = require('./lib/own-sponsors');
 const { readMessages } = require('./lib/messages');
 const { startRemote } = require('./lib/remote');
 const { startXmltvPull, installXmltv } = require('./lib/listings');
@@ -217,7 +218,7 @@ function createWindow() {
   win.on('closed', () => { unwatch(); clearTimeout(revive); stopVideo(); stopWeather(); });
 
   ipcMain.removeHandler('init');
-  ipcMain.handle('init', () => ({ ...applyTheme(withLogo(config), DATA), offset, arialBold: arialBold() }));
+  ipcMain.handle('init', () => ({ ...applyTheme(withLogo(config), DATA), offset, arialBold: arialBold(), ownSponsors: OwnSponsors.forGuide(DATA) }));
   ipcMain.removeAllListeners('heartbeat');
   ipcMain.on('heartbeat', (_event, counts) => stats.heartbeat(counts));
   win.webContents.on('did-finish-load', stats.sceneSwitch);
@@ -267,7 +268,8 @@ function startRemoteControl() {
       channels: lastLoad ? lastLoad.channels : [],
     }),
     onSettings: (next, patch) => {
-      const newPanel = String(WeatherPanels.shown(config.weather)) !== String(WeatherPanels.shown(next.weather));
+      const own = OwnSponsors.listOwn(DATA).map((o) => o.id);
+      const newPanel = patch.sponsorFile || String(WeatherPanels.shown(config.weather, own)) !== String(WeatherPanels.shown(next.weather, own));
       config = next;
       // parts of the look: they restart the guide as a theme does
       if (patch.blackStyle || patch.cableCompany || patch.specialCells || newPanel) patch = { ...patch, theme: next.theme || 'silver' };

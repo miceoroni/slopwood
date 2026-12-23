@@ -464,6 +464,17 @@
             <div class="form-text">Silver and black themes. The yellow and blue grids have a weather panel of their own, without a sponsor. With Take turns, the next one shows each time the weather comes by.</div>
             <div class="row row-cols-1 row-cols-sm-2 g-1 mt-2 d-none" id="weather-sponsors" role="group" aria-label="Sponsors that take turns" style="max-width:720px"></div>
             <div class="d-grid gap-2 mt-2" id="weather-preview" style="max-width:720px"></div>
+            <div class="mt-4" style="max-width:720px">
+              <label class="form-label" for="sponsor-file">Add your own sponsor</label>
+              <div class="row g-2">
+                <div class="col-sm-6"><input class="form-control" type="file" id="sponsor-file" accept="image/png,image/jpeg,image/gif,image/webp"></div>
+                <div class="col"><input class="form-control" id="sponsor-name" maxlength="40" placeholder="Name" aria-label="Sponsor name" autocomplete="off"></div>
+                <div class="col-auto"><button type="button" class="btn btn-outline-primary" id="sponsor-add">Upload</button></div>
+              </div>
+              <div class="form-text">PNG, JPEG, GIF or WebP, up to 2 MB. A logo goes on the left, on white. An image at least seven times as wide as
+                it is high fills the whole panel: make it 720 × 72, with the forecast over x 297 to 649.</div>
+              <ul class="list-group mt-2" id="own-sponsors"></ul>
+            </div>
           </div>
           <div class="card-footer d-flex justify-content-between">
             <button type="button" class="btn btn-outline-secondary" id="weather-off">Turn weather off</button>

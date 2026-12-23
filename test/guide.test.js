@@ -647,11 +647,51 @@ test('remote control: every section of the page is in its menu, once', () => {
 test('weather panels: the art is there, and an unknown name gives the default', () => {
   const { PANELS, pick, shown } = require('../lib/weather-panels');
   for (const { file } of Object.values(PANELS)) assert.ok(fs.existsSync(path.join(__dirname, '..', 'assets', 'images', file)), file);
-  assert.deepEqual(['kaboom', 'toString', undefined].map(pick), ['kaboom', 'network', 'network']);
+  assert.deepEqual(['kaboom', 'toString', undefined].map((id) => pick(id)), ['kaboom', 'network', 'network']);
   assert.deepEqual(shown({ background: 'ricola', sponsors: ['kaboom'] }), ['ricola']);
   assert.deepEqual(shown({ background: 'turns', sponsors: ['kaboom', 'nope', 'channel'] }), ['kaboom', 'channel']);
   assert.equal(shown({ background: 'turns' }).length, 4);
   assert.deepEqual(shown(undefined), ['network']);
+});
+
+test('own weather sponsors: uploaded, shown, and removed again', async () => {
+  const R = require('../lib/remote');
+  const { cleanName } = require('../lib/own-sponsors');
+  assert.deepEqual(['../../x', " Joe's Pizza. ", 'a/b:c', '...'].map(cleanName), ['x', "Joe's Pizza", 'a b c', '']);
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-sponsors-'));
+  const config = () => JSON.parse(fs.readFileSync(path.join(data, 'config.json'), 'utf8')).weather;
+  fs.writeFileSync(path.join(data, 'config.json'), '{"weather":{"lat":36,"background":"ricola"}}');
+  const port = 22000 + (process.pid % 2000);
+  const changes = [];
+  const stop = R.startRemote({ root: path.join(__dirname, '..'), data, port, host: '127.0.0.1', getStatus: () => ({}), onSettings: (c, patch) => changes.push(patch) });
+  try {
+    await new Promise((done) => setTimeout(done, 100));
+    const base = `http://127.0.0.1:${port}`;
+    const post = (url, body, type = 'application/json') => fetch(base + url, { method: 'POST', body, headers: { 'Content-Type': type, 'X-Requested-With': 'hollywood' } });
+    const png = fs.readFileSync(path.join(__dirname, '..', 'assets', 'images', 'cc_white_y.png'));
+    const add = (name, body = png) => post(`/api/sponsor?name=${encodeURIComponent(name)}`, body, 'image/png');
+    assert.equal((await add("Joe's Pizza")).status, 200);
+    assert.deepEqual(config(), { lat: 36, background: "own:Joe's Pizza" });
+    const shown = await fetch(`${base}/weather-panel/${encodeURIComponent("own:Joe's Pizza")}`);
+    assert.deepEqual([shown.status, shown.headers.get('content-type')], [200, 'image/png']);
+    assert.equal((await fetch(`${base}/weather-panel/own:..%2F..%2Fconfig`)).status, 404);
+    assert.equal((await add('x', 'not an image')).status, 400);
+    assert.equal((await add('...')).status, 400);
+
+    assert.equal((await post('/api/settings', JSON.stringify({ weather: { background: 'turns', sponsors: ['kaboom', "own:Joe's Pizza"] } }))).status, 200);
+    assert.equal((await post('/api/settings', JSON.stringify({ weather: { background: 'own:nobody' } }))).status, 400);
+    await add('Acme');
+    assert.deepEqual(config().sponsors, ['kaboom', "own:Joe's Pizza", 'own:Acme']);
+    await add('ACME'); // the same one again
+    assert.equal(fs.readdirSync(path.join(data, 'custom', 'sponsors')).length, 2);
+    assert.equal((await post('/api/sponsor/remove', '{"id":"own:Acme"}')).status, 200);
+    assert.deepEqual(config().sponsors, ['kaboom', "own:Joe's Pizza"]);
+    assert.equal((await post('/api/sponsor/remove', '{"id":"kaboom"}')).status, 404);
+    assert.ok(changes.filter((p) => p.sponsorFile).length >= 4);
+  } finally {
+    stop();
+    fs.rmSync(data, { recursive: true, force: true });
+  }
 });
 
 test('remote control: guide size and scene switches', () => {

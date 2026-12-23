@@ -141,6 +141,18 @@ With `turns` (**Take turns** on the remote page) the next panel in `weather.spon
 starting with the first when the guide restarts. The original took turns the same way when several sponsors were booked for
 the date; here there are no dates.
 
+### Your own sponsors
+
+Upload an image on the remote page under **Weather**, or copy it to `custom/sponsors/` (with Docker `guide-data/custom/sponsors/`).
+It can be PNG, JPEG, GIF or WebP, up to 2 MB. The file name is the sponsor's name; in `config.json` it is `own:` and that
+name, for example `"background": "own:Joe's Pizza"`.
+
+- **A logo** is scaled to fit on white at the left of the panel, beside the forecast on TV Guide Network's background.
+- **A whole panel** is any image at least seven times as wide as it is high. It fills the panel, so make it 720 × 72.
+  The four forecast boxes are 76 wide and start at x 297, 389, 479 and 573. Their text is white.
+
+An upload is shown from then on, or joins the others if they take turns.
+
 ## Station break
 
 After the last channel (and any summary or banner, and the weather) the grid scrolls through: the `footer` line, the red banner, the logo, the
