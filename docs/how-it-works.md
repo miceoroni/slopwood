@@ -24,7 +24,7 @@ stands in for it, unless you add [your own copy](themes.md#arial-bold-for-the-ca
 - The original layout of the Movie Picks banner. Its art and its rules are in the files, but no copy of
   the scene is, so the text sits where the HOT List banner has it and the star strips go under it.
 
-Scroll speed is measured from the reference video: the database's speed setting has no stated unit.
+The scroll (its speeds, steps, header changes and holds) follows the original programs: see [How the grid scrolls](scrolling.md).
 
 ## Checks
 

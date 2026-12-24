@@ -6,6 +6,7 @@ const os = require('os');
 const path = require('path');
 const L = require('../lib/layout');
 const X = require('../lib/xmltv');
+const Scroll = require('../lib/scroll');
 const { createStats } = require('../lib/stats');
 const { statsPage, logPage, memoryCsv, reportXml } = require('../lib/stats-page');
 
@@ -714,44 +715,129 @@ test('remote control: scrolling or paging, and pausing every few rows', () => {
   const R = require('../lib/remote');
   assert.deepEqual(R.validateSettings({ scrollMode: 'page', pageSeconds: '8' }).patch, { scrollMode: 'page', pageSeconds: 8 });
   assert.match(R.validateSettings({ scrollMode: 'sideways' }).error, /scrollMode/);
-  assert.match(R.validateSettings({ scrollSpeed: 500 }).error, /scrollSpeed/);
-  assert.deepEqual(R.validateSettings({ pauses: { everyRows: '4', seconds: 2.5, weather: 0 } }).patch.pauses, { everyRows: 4, seconds: 2.5, weather: false });
+  assert.deepEqual(R.validateSettings({ scrollMode: 'scroll', speed: '0' }).patch, { scrollMode: 'scroll', speed: 0 });
+  assert.equal(R.mergeSettings({ speed: 2 }, { speed: 0 }).speed, 0);
+  for (const speed of [10, -1, 1.5, '', 'fast']) assert.match(R.validateSettings({ speed }).error, /speed/);
+  assert.deepEqual(R.validateSettings({ pauses: { everyRows: '4', seconds: 2.5, weather: 0, screenful: 1 } }).patch.pauses, { everyRows: 4, seconds: 2.5, weather: false, screenful: true });
   assert.match(R.validateSettings({ pauses: { everyRows: -1 } }).error, /everyRows/);
   assert.deepEqual(R.mergeSettings({ pauses: { promo: 2, headerChange: { movies: true } } }, { pauses: { everyRows: 3 } }).pauses,
     { promo: 2, headerChange: { movies: true }, everyRows: 3 });
 });
 
-test('Tulsa scrolling: whole lines every so many fields', () => {
-  const F = require('../lib/fieldclock');
-  const moves = (step, hz, frames) => {
-    const clock = F.create(step);
+test('scroll speeds: the ten of the original, in whole lines', () => {
+  // the rates UVPrevueGrid.dll has for the same ten, in thousandths of a line a second
+  assert.deepEqual(Scroll.SPEEDS.map((_, i) => Math.round(Scroll.rate(i) * 1000)),
+    [17126, 19980, 19980, 23976, 29970, 29970, 39960, 59940, 59940, 119880]);
+  const moves = (speed, hz, frames) => {
+    const clock = Scroll.fieldClock(Scroll.SPEEDS[speed]);
     return Array.from({ length: frames }, () => clock.advance(1 / hz));
   };
-  assert.deepEqual(moves({ lines: 1, fields: 3 }, 60, 9), [0, 0, 1, 0, 0, 1, 0, 0, 1]);
-  assert.deepEqual(moves({ lines: 2, fields: 2 }, 60, 4), [0, 2, 0, 2]);
+  assert.deepEqual(moves(2, 60, 9), [0, 0, 1, 0, 0, 1, 0, 0, 1]);
+  assert.deepEqual(moves(7, 60, 4), [0, 2, 0, 2]);
+  assert.deepEqual(moves(9, 60, 3), [2, 2, 2]);
   // no beat against the field rate: a minute of 60 Hz frames never stretches or shortens a step
-  assert.ok(moves({ lines: 1, fields: 3 }, 60, 3600).every((n, i) => n === (i % 3 === 2 ? 1 : 0)));
+  assert.ok(moves(2, 60, 3600).every((n, i) => n === (i % 3 === 2 ? 1 : 0)));
   // other refresh rates keep the speed and still move whole lines
   for (const hz of [50, 75, 120, 144, 165, 240]) {
-    const all = moves({ lines: 1, fields: 3 }, hz, hz * 60);
+    const all = moves(2, hz, hz * 60);
     assert.ok(all.every(Number.isInteger));
     assert.ok(Math.abs(all.reduce((a, b) => a + b, 0) / 60 - 19.98) < 0.2, `${hz} Hz`);
   }
-  // a dropped frame catches up; a pause starts a full step again
-  const clock = F.create();
-  assert.equal(clock.advance(4 / 60), 1);
-  clock.reset();
-  assert.deepEqual([1, 2, 3].map(() => clock.advance(1 / 60)), [0, 0, 1]);
-  assert.deepEqual(moves({ lines: 0, fields: 'x' }, 60, 3), [0, 0, 1]); // bad values fall back
 });
 
-test('remote control: Tulsa scrolling', () => {
-  const R = require('../lib/remote');
-  assert.deepEqual(R.validateSettings({ scrollMode: 'tulsa', tulsa: { lines: '1', fields: 4 } }).patch,
-    { scrollMode: 'tulsa', tulsa: { lines: 1, fields: 4 } });
-  assert.match(R.validateSettings({ tulsa: { fields: 0 } }).error, /tulsa\.fields/);
-  assert.match(R.validateSettings({ tulsa: { lines: 1.5 } }).error, /tulsa\.lines/);
-  assert.deepEqual(R.mergeSettings({ tulsa: { lines: 1, fields: 3 } }, { tulsa: { fields: 2 } }).tulsa, { lines: 1, fields: 2 });
+test('scroll speed of a config from before there was `speed`', () => {
+  assert.equal(Scroll.speedOf({}), 2);
+  assert.equal(Scroll.speedOf({ speed: 0 }), 0);
+  assert.equal(Scroll.speedOf({ speed: 12 }), 2);
+  assert.equal(Scroll.speedOf({ speed: 'fast', scrollSpeed: 60 }), 2);
+  assert.equal(Scroll.speedOf({ scrollMode: 'continuous', scrollSpeed: 22 }), 2);
+  assert.equal(Scroll.speedOf({ scrollMode: 'continuous', scrollSpeed: 60, tulsa: { lines: 1, fields: 3 } }), 8);
+  assert.equal(Scroll.speedOf({ scrollMode: 'tulsa', scrollSpeed: 60, tulsa: { lines: 1, fields: 2 } }), 5);
+  assert.equal(Scroll.speedOf({ scrollMode: 'tulsa', tulsa: { fields: 'x' } }), 2);
+});
+
+/** Scrolls a buffer at 60 Hz: where it held, for how many frames, and how far it went. */
+function run(s, frames) {
+  const holds = [];
+  let at = 0;
+  let held = false;
+  for (let i = 0; i < frames; i++) {
+    at += s.advance(1 / 60);
+    if (s.holding && !held) holds.push({ at, frames: 0 });
+    if (s.holding) holds.at(-1).frames++;
+    held = s.holding;
+  }
+  return { holds, at };
+}
+
+test('a hold stops the scroll with the row exactly at the top, for its full time', () => {
+  for (let speed = 0; speed < 10; speed++) {
+    const s = Scroll.create({ speed, view: 100 });
+    for (const height of [47, 48, 33]) s.append({ height, hold: height === 33 ? 0 : 3 });
+    s.append({ height: 200, hold: 2 });
+    s.append({ height: 300 });
+    const { holds } = run(s, 2500);
+    assert.deepEqual(holds, [{ at: 0, frames: 180 }, { at: 47, frames: 180 }, { at: 128, frames: 120 }], `speed ${speed}`);
+  }
+});
+
+test('a rebuilt grid goes on from the same line, with the rest of its hold', () => {
+  const s = Scroll.create({ speed: 8, view: 100 });
+  const fill = () => { for (let i = 0; i < 6; i++) s.append({ height: 48, hold: 3 }); };
+  fill();
+  s.moveTo(48, 1);
+  assert.deepEqual(run(s, 120).holds, [{ at: 0, frames: 59 }, { at: 48, frames: 13 }]); // not the full 3 seconds again
+  s.clear();
+  fill();
+  s.moveTo(50);
+  assert.equal(run(s, 60).holds[0].at, 46);
+});
+
+test('the scroll never goes past the rows there are', () => {
+  const s = Scroll.create({ speed: 9, view: 100 });
+  s.append({ height: 151 });
+  assert.equal(run(s, 600).at, 51);
+  s.append({ height: 50 });
+  assert.equal(run(s, 600).at, 50);
+});
+
+test('the next bar pushes the header out line by line, and holds once it is in place', () => {
+  const s = Scroll.create({ speed: 8, view: 100 });
+  s.append({ height: 60 });
+  s.append({ height: 24, bar: true, hold: 3 });
+  s.append({ height: 400 });
+  const seen = [];
+  while (!s.holding) { s.advance(1 / 60); seen.push(s.header(24)); }
+  assert.equal(s.position, 84); // the row below the bar is at the top of the window
+  assert.deepEqual(seen.filter((h) => h.push).map((h) => h.push), Array.from({ length: 23 }, (_, i) => -1 - i));
+  assert.deepEqual(seen.at(-1), { current: 1, push: 0 });
+  assert.ok(seen.slice(0, -1).every((h) => h.current === -1));
+  // rows leave the buffer without a jump
+  assert.equal(s.drop(24), true);
+  assert.equal(s.position, 24);
+  assert.equal(s.drop(24), false);
+  assert.equal(s.header(24).current, 0);
+});
+
+test('full sets: the stops of the Mexican recording', () => {
+  // Los Mochis, 24 May 2009, 2:59-3:00: from channel 2 on, with the date line first. The window there
+  // shows a little over two rows; the third fills the set and is cut off while the scroll holds.
+  const rows = [24, 48, 48, /**/ 48, 48, 48, /**/ 48, 48, 48, /**/ 48, 48, 94, /**/ 48, 72, /**/ 48, 48, 48, /**/ 48, 48, 48, /**/ 94, 48, /**/ 48, 48, 48];
+  const s = Scroll.create({ speed: 2, view: 118 });
+  for (const height of rows) s.append({ height, scene: 'listings', full: 3 });
+  s.append({ height: 300, scene: 'listings' });
+  const { holds } = run(s, 6000);
+  // seconds of movement between holds, times 19.98 lines: 120.5, 145.3, 145.3, 191, 120.7, 144.3, 144.5, 142.5
+  assert.deepEqual(holds.slice(1).map((h, i) => h.at - holds[i].at), [120, 144, 144, 190, 120, 144, 144, 142]);
+});
+
+test("a scene's first set holds even when it doesn't fill the window; the listings' last doesn't", () => {
+  const s = Scroll.create({ speed: 9, view: 100 });
+  for (const height of [60, 60, 60]) s.append({ height, scene: 'listings', full: 3 });
+  s.append({ height: 24, bar: true });
+  s.append({ height: 40, scene: 'movies', full: 2, last: true });
+  s.append({ height: 400, scene: 'weather' });
+  assert.deepEqual(run(s, 1500).holds.map((h) => h.at), [0, 204]);
 });
 
 test('yellow (Gold) cell text: start time first, movie details, no NEW or HD', () => {

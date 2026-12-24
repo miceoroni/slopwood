@@ -20,9 +20,8 @@ most of them for you, without a restart.
 | `video.volume` | 0 to 1 |
 | `output` | sends the guide out over UDP or HLS, see [Stream output](output.md) |
 | `topHalf` | what the space above the guide shows: `"mode": "video"` or `"swo"`, see [The top half](top-half.md) |
-| `scrollMode` | `continuous` (smooth scroll), `tulsa` (whole-line steps, see [Tulsa scrolling](#tulsa-scrolling)) or `page` (3-row cuts, as in the software demo) |
-| `scrollSpeed` | native pixels per second (`continuous` only) |
-| `tulsa` | `{ "lines": 1, "fields": 3 }`: the step for `scrollMode` `tulsa` |
+| `scrollMode` | `scroll` (as the original program did it, see [How the grid scrolls](scrolling.md)) or `page` (3-row cuts, as in the software demo) |
+| `speed` | 0 to 9, the original's own setting, see [Scroll speed](#scroll-speed) |
 | `pageSeconds` | how long each page stays up |
 | `remote` | the web page, see [Remote control](remote.md) |
 | `logo` | `network` (TV Guide Network banner), `pop`, `cable` (a cable company's panel, see `cableCompany`), `custom` (the image uploaded from the remote page, `logoFile`) or `none`; change `message` to match |
@@ -78,36 +77,40 @@ in silver show "HBO 17" on one line. Expanded movie and sports rows can still gr
 height you set. In a taller row the channel box keeps its normal size at the top, as in the original
 (except in the plain black grid, whose box fills the row). In page mode a page holds as many rows of your height as fit.
 
-## Tulsa scrolling
+## Scroll speed
 
-`"scrollMode": "tulsa"` scrolls the way the STB Tulsa card did in the original machines. The card moved
-the picture in hardware by whole lines, counted in NTSC fields (59.94 a second), and held it still in
-between. `continuous` instead moves a fraction of a line on every frame.
+`speed` is the original's `scroll_speed`. The picture moves by whole lines, counted in NTSC fields
+(59.94 a second), and stands still in between.
 
-| `tulsa` | Lines a second | Source |
+| `speed` | Lines, every so many fields | Lines a second |
 |---|---|---|
-| `{ "lines": 1, "fields": 3 }` | 20.0 | default; measured in the 2009 US capture |
-| `{ "lines": 1, "fields": 4 }` | 15.0 | the Mexican capture, and `EVD_scroll_speed = 4` in the database |
-| `{ "lines": 1, "fields": 2 }` | 30.0 | the Prevue demo in the card's SDK |
-| `{ "lines": 1, "fields": 8 }` | 7.5 | `FULL_scroll_speed = 8`, for GRID FullScroll |
+| 0 | 2 / 7 | 17.1 |
+| 1 | 2 / 6 | 20.0 |
+| **2** | 1 / 3 | 20.0 (default: the original's own setting, and the speed of the Mexican recording) |
+| 3 | 2 / 5 | 24.0 |
+| 4 | 2 / 4 | 30.0 |
+| 5 | 1 / 2 | 30.0 |
+| 6 | 2 / 3 | 40.0 |
+| 7 | 2 / 2 | 59.9 |
+| 8 | 1 / 1 | 59.9 |
+| 9 | 2 / 1 | 119.9 |
 
-The database also has a plain `scroll_speed = 2`. It gives no units for these speeds; reading them as fields per
-line is an inference from the card's SDK and the Mexican capture.
+On a 60 Hz screen each frame counts as one field, so every step lasts the same number of frames.
 
-`lines` is the card's `lScrollPixelsPerStep` (1 to 8 here) and `fields` its `dwScrollVerticalsPerStep`
-(1 to 60 here). On a 60 Hz screen each frame counts as one field, so every step lasts the same number
-of frames. The scroll pauses below work in this mode too.
+A `config.json` from before `speed` existed still works: `continuous` and `tulsa` both scroll as above, at the
+speed nearest to the old `scrollSpeed` or `tulsa` step.
 
 ## Scroll pauses
 
-The scroll can stand still for a moment at chosen points, like the original's "hold" settings
-(`grd_vw_*_hold_*`, 3 seconds each). Every rule is `false`, `true` (use `pauses.seconds`) or a
-number of seconds. Page mode ignores them; it uses `pageSeconds`.
+The scroll can stand still for a moment at chosen points: the original's "hold" settings
+(`grd_vw_*_hold_*`, 3 seconds each). It stops with a row exactly under the header, and the time counts
+from there. Every rule is `false`, `true` (use `pauses.seconds`) or a number of seconds. Page mode ignores them; it uses `pageSeconds`.
 
 ```json
 "pauses": {
   "seconds": 3,
   "eachRow": false,
+  "screenful": false,
   "everyRows": 0,
   "expandedRows": false,
   "messages": false,
@@ -116,21 +119,23 @@ number of seconds. Page mode ignores them; it uses `pageSeconds`.
   "promo": 2,
   "copyright": false,
   "headerChange": { "ppv": true, "movies": 5 },
-  "fullSet": { "kids": false }
+  "fullSet": { "kids": true }
 }
 ```
 
 | Rule | Holds when |
 |---|---|
 | `eachRow` | each listing row reaches the top (under the header) |
+| `screenful` | the channels, each time a new screenful has come up, as in the Mexican recording. The row that is cut off at the bottom counts as shown, as it did there |
 | `everyRows` | a number: pause after every N listing rows (3 = after the 3rd, 6th, 9th...), counted from the top of the lineup. 0 = off |
 | `expandedRows` | a taller movie/sports row reaches the top |
 | `messages` | one of your message blocks reaches the top |
 | `weather`, `logo`, `copyright` | the weather panel takes the header / the logo or the copyright line reaches the top |
 | `promo` | the www.tvgn.tv promo takes the header (2 s, as stored) |
-| `headerChange.<scene>` | a summary or banner's tab takes over the header |
-| `fullSet.<scene>` | a summary or banner has come fully into view |
+| `headerChange.<scene>` | a summary or banner's tab has taken over the header |
+| `fullSet.<scene>` | a screenful of a summary or banner has come up (or all of it, when it is shorter) |
 
-Defaults follow the database: header-change holds for `movies`, `specials`, `kids`, `ondemand`,
-`group` and the four spotlight banners; full-set holds for `movies`, `specials`, `kids` and the
-spotlight banners (`moviePicks` holds like them). List a scene with `false` to stop its hold, or with seconds to add one.
+The defaults are the holds the original made with the settings in its database: the weather, the logo, the promo and
+the On Demand list (`headerChange.ondemand`). The database has `continue` for movies, specials, kids, the group and
+the banners, and the program takes only `true` as yes, so it scrolled through those. Give a scene `true` or
+seconds to hold there.

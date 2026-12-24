@@ -1,5 +1,5 @@
 'use strict';
-/* global Layout, FieldClock, Swo, SwoScreens */
+/* global Layout, Scroll, Swo, SwoScreens */
 const IMG = '../assets/images/';
 let custom = null; // a theme of the user's own (lib/custom-themes.js), laid over a built-in one
 /** Address of an artwork file: the custom theme's own when it has one of that name. */
@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id);
 const screenEl = $('screen');
 const track = $('track');
 
-let config = { theme: 'silver', scrollMode: 'continuous', scrollSpeed: 22, pageSeconds: 7, aspect: 'native', message: '', footer: '', logo: 'network' };
+let config = { theme: 'silver', scrollMode: 'scroll', pageSeconds: 7, aspect: 'native', message: '', footer: '', logo: 'network' };
 let offsetMs = 0;
 let data = { channels: [] };
 let windowStart = 0;
@@ -22,7 +22,7 @@ let queue = [];   // [{item, el}] currently in the track
 let pass = [];    // one trip through the lineup and the rows after it
 let pos = 0;      // index in `pass` of the next row to append
 let turn = 0;     // counts passes, to rotate the summaries
-let scrollY = 0;
+let scroller;     // the scroll buffer (lib/scroll.js), one entry for each row in `queue`
 let above = 0;    // height of the rows dropped off the top since the track was last built
 let pageAge = 0;
 const lastShown = new Map(); // title -> when a summary last showed it, so summaries take turns
@@ -30,14 +30,15 @@ let shownCount = 0;
 const MAX_SHOWN = 2000; // titles remembered; far more than two days of listings can show
 let headerKey = '';   // which bar the header shows (see keyOf)
 let weather = null;   // summary from lib/weather.js, or null when there is none to show
-let fieldClock = null; // steps whole lines when scrollMode is "tulsa", else null
-let holdUntil = 0;    // the scroll stands still until this time (performance.now())
 
 // Scroll pauses, after the original's hold settings (grd_vw_*_hold_*, pause_time 3 s). Each rule
 // is false, true (the default seconds) or a number of seconds. config.pauses overrides them.
+// These are the holds the database's settings give: many are stored as "continue", and the original
+// takes only "true" as yes.
 const PAUSE_DEFAULTS = {
   seconds: 3,
   eachRow: false,      // hold_each_row: every listing row as it reaches the top
+  screenful: false,    // hold_full_set: the listings, each time a new screenful has come up
   everyRows: 0,        // pause after every N listing rows (0 = off), counted from the top of the lineup
   expandedRows: false, // hold_exp_movie / hold_exp_prog: taller movie and sports rows
   messages: false,     // hold_msg: your message blocks
@@ -45,25 +46,17 @@ const PAUSE_DEFAULTS = {
   logo: true,          // grd_vw_logo_hold
   promo: 2,            // grd_vw_logo_sbe_hold, pause_time 2
   copyright: false,    // grd_vw_oth_cpy_hold
-  // hold_hdr_chg: when the scene's tab takes over the header
-  headerChange: {
-    movies: true, specials: true, kids: true, ondemand: true, group: true,
-    hotlistBanner: true, familyBanner: true, sportsBanner: true, tvguideBanner: true, moviePicks: true,
-  },
-  // hold_full_set: when the whole scene has come into view
-  fullSet: {
-    movies: true, specials: true, kids: true,
-    hotlistBanner: true, familyBanner: true, sportsBanner: true, tvguideBanner: true, moviePicks: true,
-  },
+  // hold_hdr_chg: when the scene's tab has taken over the header
+  headerChange: { ondemand: true },
+  // hold_full_set: when a screenful of the scene has come up
+  fullSet: {},
 };
 let P = PAUSE_DEFAULTS;
 const seconds = (v, dflt = P.seconds) => (v === true ? dflt : typeof v === 'number' && v > 0 ? v : 0);
-function hold(secs) {
-  if (config.scrollMode === 'page' || secs <= 0) return;
-  holdUntil = Math.max(holdUntil, performance.now() + secs * 1000);
-}
 // Rows that take over the header when they reach the top (and push the previous one out)
 const STICKY = new Set(['timebar', 'banner', 'weather', 'tab']);
+// Rows that count toward a screenful of listings
+const LISTINGS = new Set(['dateline', 'channel', 'message']);
 const TIMEBAR = { type: 'timebar' };
 const keyOf = (item) => (item.type === 'tab' ? `tab|${item.color}|${item.text}` : item.type);
 // Weather boxes, x positions from the Weather scene: CCImage and ForecastDay One/Two/Three
@@ -832,13 +825,24 @@ function append(item) {
   if (item.type === 'summary') sizeSummary(node, item);
   if (item.type === 'ondemand') sizeOnDemand(node);
   settle(node);
-  queue.push({ item, el: node, height: node.offsetHeight });
+  const row = { item, el: node, height: node.offsetHeight };
+  queue.push(row);
+  scroller.append({
+    height: row.height,
+    bar: STICKY.has(item.type),
+    hold: holdAt(row),
+    scene: item.scene || (LISTINGS.has(item.type) ? 'listings' : item.type),
+    full: holdFull(item),
+    last: !!item.endOf,
+  });
 }
 
 function clearTrack() {
   track.textContent = '';
   track.style.paddingTop = '';
   above = 0;
+  queue = [];
+  scroller.clear();
 }
 
 /**
@@ -851,12 +855,11 @@ function dropRow() {
   node.remove();
   above += height;
   track.style.paddingTop = `${above}px`;
-  scrollY -= height;
 }
 
 /** Keep just enough rows in the track to cover the viewport. */
 function fill() {
-  while (track.offsetHeight - above + BAR - scrollY < VIEW + 140) append(nextItem());
+  while (scroller.ahead < 140) append(nextItem());
 }
 
 /**
@@ -865,8 +868,6 @@ function fill() {
  */
 function showPage() {
   clearTrack();
-  queue = [];
-  scrollY = 0;
   pageAge = 0;
   const first = peekItem();
   if (STICKY.has(first.type)) { count(first); setHeader(nextItem()); }
@@ -901,7 +902,11 @@ function redraw() {
 }
 
 function drawAgain() {
-  const shown = queue.map((q) => q.item);
+  // from the first row that shows, and with what is left of a hold
+  let { position, holding } = scroller;
+  let first = 0;
+  while (first < queue.length && position >= queue[first].height) position -= queue[first++].height;
+  const shown = queue.slice(first).map((q) => q.item);
   headerKey = '';
   setHeader(TIMEBAR); // the rebuilt track starts on a channel, under the time slots
   updateClock();
@@ -909,63 +914,44 @@ function drawAgain() {
   const firstId = (shown.find((i) => i.channel) || {}).channel?.id;
   pos = Math.max(0, pass.findIndex((i) => i.channel && i.channel.id === firstId));
   if (data.error || config.scrollMode === 'page') return showPage();
-  const keep = scrollY;
   clearTrack();
-  queue = [];
-  scrollY = 0;
   fill();
-  scrollY = queue.length ? Math.min(keep, queue[0].height + BAR - 1) : 0;
+  if (shown.length && shown[0].channel?.id === firstId) {
+    scroller.moveTo(Math.min(position, queue[0].height - 1), holding);
+    fill();
+  }
   place();
 }
 
 /**
- * The track starts under the header, so a row's top on screen is BAR + its offset - scrollY.
- * A red bar that reaches the top takes over the header; the one after it pushes the header's
- * red part up as it arrives. The clock box never moves.
+ * The track starts under the header. A red bar that reaches the top takes over the header, pushing
+ * the header's red part up as it arrives. The clock box never moves.
  */
 function place() {
-  track.style.transform = `translateY(${BAR - above - scrollY}px)`;
-  let top = BAR - scrollY;
-  let push = 0;
-  let pushing = false;
-  for (const q of queue) {
-    const sticky = STICKY.has(q.item.type);
-    if (sticky && !pushing) {
-      if (top <= 0) {
-        if (setHeader(q.item)) onHeaderChange(q.item);
-      } else {
-        push = Math.min(0, top - BAR);
-        pushing = true;
-      }
-    }
-    // a row "reaches the top" when it is the first one under the header
-    if (!sticky && !q.reached && top <= BAR) { q.reached = true; onRowAtTop(q); }
-    if (q.item.endOf && !q.whole && top + q.height <= VIEW) {
-      q.whole = true;
-      hold(seconds((P.fullSet || {})[q.item.endOf]));
-    }
-    top += q.height;
-  }
+  track.style.transform = `translateY(${BAR - above - scroller.position}px)`;
+  const { current, push } = scroller.header(BAR);
+  if (current >= 0) setHeader(queue[current].item);
   $('header-bar').style.transform = `translateY(${push}px)`;
 }
 
-function onHeaderChange(item) {
-  if (item.type === 'weather') hold(seconds(P.weather));
-  else if (item.copyright) hold(seconds(P.copyright));
-  else if (item.scene === 'promo') hold(seconds(P.promo, 2));
-  else if (item.scene) hold(seconds((P.headerChange || {})[item.scene]));
+/** Seconds the scroll holds at a row: for a bar, when it is in place as the header. */
+function holdAt({ item, el: node }) {
+  if (item.type === 'weather') return seconds(P.weather);
+  if (item.copyright || item.type === 'footer') return seconds(P.copyright);
+  if (item.type === 'tab') return item.scene === 'promo' ? seconds(P.promo, 2) : seconds(P.headerChange[item.scene]);
+  if (item.type === 'message') return seconds(P.messages);
+  if (item.type === 'logo') return seconds(P.logo);
+  if (item.type !== 'channel') return 0;
+  // pauses.everyRows: the row's place in the lineup is set when the pass is built
+  const every = Math.floor(Number(P.everyRows) || 0);
+  return Math.max(every > 0 && item.row % every === 0 ? seconds(true) : 0,
+    seconds(P.eachRow), node.querySelector('.expanded') ? seconds(P.expandedRows) : 0);
 }
 
-function onRowAtTop(q) {
-  const t = q.item.type;
-  if (t === 'channel') {
-    // pauses.everyRows: the row's place in the lineup is set when the pass is built
-    const n = Math.floor(Number(P.everyRows) || 0);
-    if (n > 0 && q.item.row % n === 0) hold(seconds(true));
-    hold(Math.max(seconds(P.eachRow), q.el.querySelector('.expanded') ? seconds(P.expandedRows) : 0));
-  } else if (t === 'message') hold(seconds(P.messages));
-  else if (t === 'logo') hold(seconds(P.logo));
-  else if (t === 'footer') hold(seconds(P.copyright));
+/** Seconds the scroll holds each time the rows of this one's scene fill the grid. */
+function holdFull(item) {
+  if (item.scene) return seconds(P.fullSet[item.scene]);
+  return LISTINGS.has(item.type) ? seconds(P.screenful) : 0;
 }
 
 function updateClock() {
@@ -1001,18 +987,10 @@ function step(time) {
     if (config.scrollMode === 'page') {
       pageAge += dt;
       if (pageAge >= config.pageSeconds) showPage();
-    } else if (queue.length && time < holdUntil) {
-      if (fieldClock) fieldClock.reset();
-    } else if (queue.length) {
-      const move = fieldClock ? fieldClock.advance(dt) : config.scrollSpeed * dt;
-      if (!move) return;
-      scrollY += move;
+    } else if (scroller.advance(dt)) {
       place(); // first, so a red bar can claim the header before its row is dropped
-      while (queue.length && scrollY >= queue[0].height + BAR) {
-        dropRow();
-      }
+      while (scroller.drop(BAR)) dropRow();
       fill();
-      place();
     }
   }
 }
@@ -1121,8 +1099,7 @@ async function applyCustom(base) {
   const init = await window.guide.init();
   custom = init.custom;
   config = { ...config, ...init.config, ownSponsors: init.ownSponsors || [] };
-  // set by hand to something that isn't a number, these would stop the guide
-  config.scrollSpeed = Number(config.scrollSpeed) > 0 ? Number(config.scrollSpeed) : 22;
+  // set by hand to something that isn't a number, this would stop the guide
   config.pageSeconds = Number(config.pageSeconds) > 0 ? Number(config.pageSeconds) : 7;
   const user = config.pauses || {};
   P = { ...PAUSE_DEFAULTS, ...user,
@@ -1130,7 +1107,6 @@ async function applyCustom(base) {
     fullSet: { ...PAUSE_DEFAULTS.fullSet, ...(user.fullSet || {}) } };
   config.topHalf = Swo.options(config.topHalf);
   offsetMs = init.offset;
-  if (config.scrollMode === 'tulsa') fieldClock = FieldClock.create(config.tulsa);
   T = { ...(THEMES[config.theme] || THEMES.silver) };
   // the shipped banner text names the network; the yellow and blue grids ran on TV Guide Channel
   if ((config.theme === 'yellow' || config.theme === 'blue') && config.message === "You're watching TV Guide Network") {
@@ -1156,6 +1132,7 @@ async function applyCustom(base) {
   if (!standard) T.pageRows = Math.max(1, Math.floor((T.gridHeight - T.bar) / T.rowHeight));
   VIEW = T.gridHeight;
   BAR = T.bar;
+  scroller = Scroll.create({ speed: Scroll.speedOf(config), view: VIEW - BAR });
   document.body.classList.add(`theme-${THEMES[config.theme] ? config.theme : 'silver'}`);
   document.body.classList.toggle('nownext', !!T.nowNext);
   document.body.classList.toggle('genre', blackGenre);
