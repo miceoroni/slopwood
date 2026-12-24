@@ -28,7 +28,7 @@ package, last changed in January 2012. The remote page has the same switch under
 - **Cells:** black, with purple movies (pay-per-view too) and green sports, from the `bg` art set.
   The text is DIN Bold 19 with a one-pixel shadow.
 - **Scenes:** the movie summary in Gold's plain style, the sponsored group, the
-  weather, and a station break with the website promo and a logo.
+  weather, and the website promo as its station break.
 - **One repair:** the art for two- and three-line movie rows is plain black in the original files,
   unlike the taller ones, so those rows use the ordinary purple movie cell and the four-line art.
 
@@ -52,9 +52,9 @@ blue packages in the guide database: PCTV for cable, and Dish and DirecTV for sa
 - **Font:** Humanist 521 BT Bold, the blue packages' own font (`assets/fonts/humanist521-bold.otf`).
 - **Headers:** "You're watching", the summary tabs and weather sit on
   `hgnd_tab_header_timebox_full_sl`, the same bar as the time slots without the half-hour dividers.
-- **Logo:** the station-break logo is the TV Guide Network panel unless you choose another.
+- **Logo:** with the website promo turned off, the station-break logo is the TV Guide Network panel unless you choose another.
 - **Extra scenes from the satellite packages:** what's coming up on one channel, the sponsored
-  group, an events panel and Programación en Español. The website promo is in the station break.
+  group, an events panel and Programación en Español. The website promo is its station break.
 
 ### Arial Bold for the call letters
 

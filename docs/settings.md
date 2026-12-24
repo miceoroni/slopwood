@@ -29,8 +29,8 @@ most of them for you, without a restart.
 | `logo` | `network` (TV Guide Network banner), `pop`, `cable` (a cable company's panel, see `cableCompany`), `custom` (the image uploaded from the remote page, `logoFile`) or `none`; change `message` to match |
 | `cableCompany` | which panel `"logo": "cable"` shows: an id from `lib/cobrands.js`, such as `comcast`, `cox` or `brighthouse`. The panels are TV Guide Network's own from 2008, with the company's logo beside the network's |
 | `specialCells` | `auto` (default), `off`, or `christmas`, `halloween`, `oscar`, `finale` or `shark` to have that one all year. See [Special cells](themes.md#special-cells) |
-| `message` | text of the red "You're watching" banner in the station break; `""` leaves it out |
-| `footer` | grey line just before the banner. `@year` becomes the year, so the original's stored line is `"Copyright © @year  Pop Media Networks, LLC"`; `""` leaves it out |
+| `message` | text of the red "You're watching" banner in the station break; `""` leaves it out. The themes with a [website promo](scenes.md#website-promo) show that instead, unless it is turned off |
+| `footer` | the grey copyright line. `@year` becomes the year. `""` gives the network's own: `"Copyright © @year TV Guide Networks, Inc."`, or with `"logo": "pop"` the original's stored `"Copyright © @year  Pop Media Networks, LLC"`. `"disable": ["copyright"]` leaves it out |
 | `guide` | how much of the screen the guide takes, see [Guide height](#guide-height) |
 | `rows` | row heights, see [Row heights](#row-heights) |
 | `pauses` | where the scroll stands still, see [Scroll pauses](#scroll-pauses) |

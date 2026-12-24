@@ -720,19 +720,26 @@ function summaries() {
 }
 
 /**
- * SBE Promo, the website promo that opens the station break. The original's schedules
- * (grd_grid_schedule_detail) play it on every trip, after the summaries and before the copyright
- * line and the logo; several promos take turns.
+ * SBE Promo, the website promo: the station break of the themes that have it, in place of the
+ * "You're watching" bar and the logo. The original's schedules (grd_grid_schedule_detail) play it on
+ * every trip, after the summaries and before the copyright line; several promos take turns. A cable
+ * company's or uploaded logo takes the promo picture's place, unless there are promos of the user's own.
  */
 function stationPromo() {
   if (!T.promo || off('promo')) return [];
   const opts = config.summaries || {};
-  const promos = opts.promos && opts.promos.length ? opts.promos
+  const own = opts.promos && opts.promos.length;
+  const promos = own ? opts.promos
     : [{ image: config.logo === 'pop' ? 'promo_pop.png' : 'promo_tvgn.png' }];
   const text = (opts.titles || {}).promo || SUMMARY_TITLES.promo;
+  const chosenLogo = !own && !off('logo') && (config.logo === 'cable' || (config.logo === 'custom' && config.logoUrl));
   return [{ type: 'tab', color: SUMMARY_COLORS.promo, text, scene: 'promo' },
-    { type: 'promo', promo: promos[turn % promos.length], scene: 'promo', endOf: 'promo' }];
+    { ...(chosenLogo ? { type: 'logo' } : { type: 'promo', promo: promos[turn % promos.length] }), scene: 'promo', endOf: 'promo' }];
 }
+
+// The copyright line when `footer` is empty. Pop's is the one stored in the original's settings; the TV Guide
+// one is its stored Spanish line ("Derechos Reservados (c) @year TV Guide Networks, Inc.") in English.
+const COPYRIGHT = { pop: 'Copyright © @year  Pop Media Networks, LLC', network: 'Copyright © @year TV Guide Networks, Inc.' };
 
 /** One full trip through the lineup, then summaries, weather and the station break. */
 function buildPass() {
@@ -743,15 +750,16 @@ function buildPass() {
   for (const item of list) if (item.type === 'channel') item.row = ++row;
   list.push(...summaries());
   if (weather && !off('weather')) list.push({ type: 'weather' }, { type: 'weather-panel' });
-  list.push(...stationPromo());
+  const promo = stationPromo();
+  list.push(...promo);
   if (config.scrollMode === 'page') return list;
-  const footer = !off('copyright') && (config.footer || '').replace(/@year/g, new Date(now()).getFullYear());
+  const footer = !off('copyright') && (config.footer || COPYRIGHT[config.logo === 'pop' ? 'pop' : 'network']).replace(/@year/g, new Date(now()).getFullYear());
   if (footer && !T.copyrightTab) list.push({ type: 'footer', text: footer });
-  if (config.message && !off('banner')) list.push({ type: 'banner' });
+  if (!promo.length && config.message && !off('banner')) list.push({ type: 'banner' });
   if (footer && T.copyrightTab) list.push({ type: 'tab', color: 'red', text: footer, copyright: true });
   // an uploaded logo, Pop's and the cable companies' show in every theme (Gold had no logo panel of its own); "none" leaves it out
   const customLogo = config.logo === 'custom' && config.logoUrl;
-  if ((T.logo || customLogo || ['pop', 'cable'].includes(config.logo)) && config.logo !== 'none' && !off('logo')) list.push({ type: 'logo' });
+  if (!promo.length && (T.logo || customLogo || ['pop', 'cable'].includes(config.logo)) && config.logo !== 'none' && !off('logo')) list.push({ type: 'logo' });
   list.push({ type: 'timebar' });
   if (!off('dateline')) list.push({ type: 'dateline' });
   return list;

@@ -153,23 +153,28 @@ An upload is shown from then on, or joins the others if they take turns.
 
 ## Station break
 
-After the last channel (and any summary or banner, and the weather) the grid scrolls through: the website promo, the `footer` line, the red banner, the logo, the
-time slots again and the date (the black theme has a logo panel only for Pop, a cable company or an
-uploaded logo, and its `footer` line comes after the banner). As in the 2009 captures, each red bar pushes the header's red part up
-as it arrives and then becomes the header; the clock box stays put.
+After the last channel (and any summary or banner, and the weather) the grid scrolls through the station break:
+- **silver, blue, and black with `"blackStyle": "genre"`:** the [website promo](#website-promo), the copyright line, the
+  time slots again and the date;
+- **yellow, and black in the Gold style, or any theme with the promo turned off:** the copyright line, the red "You're
+  watching" banner, the logo, the time slots and the date. Gold has a logo panel only for Pop, a cable company or an
+  uploaded logo, and its copyright line comes after the banner.
+
+As in the 2009 captures, each red bar pushes the header's red part up as it arrives and then becomes the header; the
+clock box stays put.
 
 ### Website promo
 
-"Visit us online at www.tvgn.tv" with a promo graphic (SBE Promo in the original) opens the station break after
-every trip through the channels. The original's schedules place it the same way: once per trip, after the summaries
-and just before the copyright line and the logo. It holds for 2 seconds (`pauses.promo`). The silver and blue themes
-have it, and black with `"blackStyle": "genre"`. In page mode it is a page of its own.
+"Visit us online at www.tvgn.tv" with a promo graphic (SBE Promo in the original) is the station break, in place of
+the "You're watching" banner and the logo. It comes after every trip through the channels. It holds for 2 seconds
+(`pauses.promo`). In page mode it is a page of its own.
 
+- A cable company's panel or an uploaded logo, when you choose one, takes the promo picture's place under the tab.
 - `summaries.promos` lists your own promos, which take turns. `image` is a 720x72 picture in `assets/images`
   (`promo_tvgn.png` and `promo_pop.png` are included) and `channel` is optional tune-in text. With no `promos`, the
   TV Guide (or Pop, with `"logo": "pop"`) one is shown.
 - `summaries.titles.promo` replaces the text of its tab.
-- `"disable": ["promo"]` turns it off. A `promo` left in `summaries.show` from an older `config.json` does nothing.
+- `"disable": ["promo"]` turns it off and brings back the "You're watching" banner and the logo. A `promo` left in `summaries.show` from an older `config.json` does nothing.
 
 ## Turning scenes off
 
