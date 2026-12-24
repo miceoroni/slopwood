@@ -1,5 +1,5 @@
 'use strict';
-/* global Layout, FieldClock, Swo, SwoScreens */
+/* global Layout, FieldClock, Swo, SwoScreens, MiniGuide, MiniScreen */
 const IMG = '../assets/images/';
 let custom = null; // a theme of the user's own (lib/custom-themes.js), laid over a built-in one
 /** Address of an artwork file: the custom theme's own when it has one of that name. */
@@ -351,6 +351,8 @@ const GUIDES = {
 
 /** config.guide: an act name ("GRID 206", "GRID SCROLLING90"...) or { "top": n, "bottom": n }. */
 function guideRect(guide) {
+  const mini = MiniGuide.look(guide);
+  if (mini) return [mini.lines[0], 480];
   let themeDefault = [T.gridTop, T.gridTop + T.gridHeight];
   // the SWO screens had 264 lines, over the same silver grid
   if (config.topHalf.mode === 'swo' && T.gridTop === 240 && T.gridHeight === 220) themeDefault = [264, 480];
@@ -1081,6 +1083,12 @@ async function reload() {
   redraw();
 }
 
+/** New listings for the mini guide show from its next page on. */
+async function reloadMini() {
+  const fresh = await window.guide.load();
+  if (!fresh.error || !(data.channels || []).length) data = fresh;
+}
+
 /** The custom theme's fonts and styles; a font that can't be used leaves the base theme's in place. */
 async function applyCustom(base) {
   const fonts = {};
@@ -1151,7 +1159,9 @@ async function applyCustom(base) {
   const standard = gridTop === T.gridTop && gridBottom - gridTop === T.gridHeight;
   T.gridTop = gridTop;
   T.gridHeight = gridBottom - gridTop;
-  T.videoHeight = gridTop;
+  const mini = MiniGuide.look(config.guide);
+  document.body.classList.toggle('mini', !!mini);
+  T.videoHeight = mini ? 480 : gridTop; // the mini guide lies over the picture
   // a different guide height fits as many listing rows per page as there is room for
   if (!standard) T.pageRows = Math.max(1, Math.floor((T.gridHeight - T.bar) / T.rowHeight));
   VIEW = T.gridHeight;
@@ -1190,6 +1200,15 @@ async function applyCustom(base) {
   windowStart = Layout.windowStart(now());
   weather = await window.guide.getWeather();
   window.guide.onWeather((summary) => { weather = summary; });
+  if (mini) {
+    data = await window.guide.load();
+    MiniScreen.start(mini);
+    window.guide.onChange(reloadMini);
+    setInterval(MiniScreen.clock, 1000);
+    setInterval(report, 5000);
+    setInterval(reloadMini, 30 * 60000);
+    return;
+  }
   await reload();
   if (config.topHalf.mode === 'swo' && T.videoHeight >= 100) SwoScreens.start(config.topHalf);
   window.guide.onChange(reload);

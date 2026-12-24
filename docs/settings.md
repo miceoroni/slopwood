@@ -19,6 +19,7 @@ most of them for you, without a restart.
 | `video.enhanced` | `false` (default). `true` is the Tulsa card's "Enhanced Scroll" display: the picture is narrowed to the 500-pixel window at x 110-609 between the grey side bars of `hg_enhanced_bars_b.png`, as in a QEMU capture of the real card. Works with any theme |
 | `video.volume` | 0 to 1 |
 | `output` | sends the guide out over UDP or HLS, see [Stream output](output.md) |
+| `miniGuide` | `seconds` and `messages` of the [mini guide](mini-guide.md), for `"guide": "MINI GUIDE"` |
 | `topHalf` | what the space above the guide shows: `"mode": "video"` or `"swo"`, see [The top half](top-half.md) |
 | `scrollMode` | `continuous` (smooth scroll), `tulsa` (whole-line steps, see [Tulsa scrolling](#tulsa-scrolling)) or `page` (3-row cuts, as in the software demo) |
 | `scrollSpeed` | native pixels per second (`continuous` only) |
@@ -59,6 +60,7 @@ database (top and bottom line in the 720x480 frame). The video fills the space a
 | `GRID SCROLLING118` | 366-456 | black default |
 | `GRID SCROLLING90` | 394-460 | a thin strip |
 | `GRID TRANSPARENT118` | 366-460 | |
+| `MINI GUIDE` / `MINI GUIDE BLACK` | 394-480 / 390-480 | not a grid: a strip over full-screen video, see [The mini guide](mini-guide.md) |
 | `GRID PAGING118` / `GRID PAGING90` | 366-480 / 394-480 | the original paged these; set `scrollMode` to `page` to match |
 | `GRID FullScroll` | 24-480 | nearly full screen; no video |
 

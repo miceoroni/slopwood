@@ -294,7 +294,7 @@ function startRemoteControl() {
       const newPanel = patch.sponsorFile || String(WeatherPanels.shown(config.weather, own)) !== String(WeatherPanels.shown(next.weather, own));
       config = next;
       // parts of the look: they restart the guide as a theme does
-      if (patch.blackStyle || patch.cableCompany || patch.specialCells || newPanel) patch = { ...patch, theme: next.theme || 'silver' };
+      if (patch.blackStyle || patch.cableCompany || patch.specialCells || patch.miniGuide || newPanel) patch = { ...patch, theme: next.theme || 'silver' };
       if (patch.weather) restartWeather();
       if (patch.output) restartOutput();
       if (patch.xmltv) restartPull();

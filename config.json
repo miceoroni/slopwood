@@ -2,6 +2,10 @@
   "theme": "silver",
   "blackStyle": "gold",
   "guide": "",
+  "miniGuide": {
+    "seconds": 6,
+    "messages": []
+  },
   "scrollMode": "continuous",
   "scrollSpeed": 22,
   "tulsa": {

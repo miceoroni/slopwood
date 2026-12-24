@@ -90,6 +90,9 @@ async function run() {
   await api('/api/settings', { method: 'POST', body: JSON.stringify({ topHalf: { mode: 'swo', seconds: 6 } }) });
   const shown = (await stats()).shown.channels;
   await until('the grid runs under the SWO screens', async () => { const s = await stats(); return s.shown.channels > shown || s.shown; });
+  await api('/api/settings', { method: 'POST', body: JSON.stringify({ guide: 'MINI GUIDE', miniGuide: { seconds: 2 } }) });
+  const { passes } = (await stats()).shown;
+  await until('the mini guide goes through the channels', async () => { const s = await stats(); return s.shown.passes > passes || s.shown; });
   const sent = packets;
   await until('the output goes on after the page restarts', async () => packets > sent + 200 || packets);
   await until('video comes back after a restart of the page', async () => { const { video } = await stats(); return video.playing || video; });
