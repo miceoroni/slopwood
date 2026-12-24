@@ -2,10 +2,6 @@
   "theme": "silver",
   "blackStyle": "gold",
   "guide": "",
-  "miniGuide": {
-    "seconds": 6,
-    "messages": []
-  },
   "scrollMode": "continuous",
   "scrollSpeed": 22,
   "tulsa": {
@@ -63,6 +59,10 @@
       "20:00",
       "23:00"
     ]
+  },
+  "miniGuide": {
+    "seconds": 6,
+    "messages": []
   },
   "weather": {
     "lat": null,

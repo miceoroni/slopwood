@@ -1,11 +1,11 @@
 'use strict';
-/* global Layout, FieldClock, Swo, SwoScreens, MiniGuide, MiniScreen */
+/* global Layout, FieldClock, Swo, SwoScreens */
 const IMG = '../assets/images/';
 let custom = null; // a theme of the user's own (lib/custom-themes.js), laid over a built-in one
 /** Address of an artwork file: the custom theme's own when it has one of that name. */
 const artUrl = (file) => (custom && custom.images[file.toLowerCase()]) || IMG + file;
 const ROW_HEIGHTS = { 2: 48, 3: 72, 4: 94, 5: 114, 6: 136 }; // the *_expanded_program artwork (silver)
-/* global THEMES, clockTime, Occasions, CustomTheme */
+/* global THEMES, clockTime, Occasions, CustomTheme, MiniGuide, MiniScreen */
 let T = THEMES.silver;  // the active theme; set from config.theme at start
 let VIEW = 220;         // height of the grid: header plus rows
 let BAR = 24;           // height of the header and of every bar that can take its place
