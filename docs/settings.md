@@ -129,7 +129,7 @@ number of seconds. Page mode ignores them; it uses `pageSeconds`.
 | `expandedRows` | a taller movie/sports row reaches the top |
 | `messages` | one of your message blocks reaches the top |
 | `weather`, `logo`, `copyright` | the weather panel takes the header / the logo or the copyright line reaches the top |
-| `promo` | the www.tvgn.tv promo that opens the station break takes the header (2 s, as stored) |
+| `promo` | the www.tvgn.tv promo takes the header (2 s, as stored) |
 | `headerChange.<scene>` | a summary or banner's tab takes over the header |
 | `fullSet.<scene>` | a summary or banner has come fully into view |
 
