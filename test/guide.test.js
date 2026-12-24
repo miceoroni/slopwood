@@ -245,6 +245,38 @@ test('banners: rated movies, sports with teams, and the TV Guide show while it l
   assert.equal(L.bannerShow(game({}), 'ESPN', at(20, 0)), null);
 });
 
+test('website promo: in the station break of every pass, in place of the banner and logo, never a summary', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'renderer', f), 'utf8');
+  const THEMES = new Function('Layout', `${read('themes.js')}; return THEMES;`)(L);
+  const guide = read('guide.js');
+  const cut = (from, to) => guide.slice(guide.indexOf(from), guide.indexOf(to, guide.indexOf(from)));
+  const code = cut('const SUMMARY_TITLES', 'const TVGS_SHOWS') + cut('function stationPromo', '// What has been shown');
+  const build = (T, config, turn = 0, disabled = []) => new Function('T', 'config', 'turn', 'off', 'Layout', `
+    const data = { channels: [], messages: [] }, weather = {}, now = () => 0, summaries = () => [{ type: 'summary' }];
+    ${code}; return buildPass();`)(T, config, turn, (k) => disabled.includes(k), { lineup: () => [] });
+  const types = (...args) => build(...args).map((i) => i.type);
+  const config = { footer: '', message: 'Watching' };
+  const footer = (c) => build(THEMES.silver, { ...config, ...c }).find((i) => i.type === 'footer').text;
+  const year = new Date(0).getFullYear();
+  assert.equal(footer({}), `Copyright © ${year} TV Guide Networks, Inc.`);
+  assert.equal(footer({ logo: 'pop' }), `Copyright © ${year}  Pop Media Networks, LLC`);
+  assert.equal(footer({ footer: 'Mine @year' }), `Mine ${year}`);
+  assert.ok(!types(THEMES.silver, config, 0, ['copyright']).includes('footer'));
+  for (const T of [THEMES.silver, THEMES.blue, { ...THEMES.black, ...THEMES.black.genre }]) {
+    assert.ok(!T.summaries.includes('promo'));
+    for (const turn of [0, 1, 2]) {
+      assert.deepEqual(types(T, config, turn), ['summary', 'weather', 'weather-panel', 'tab', 'promo', 'footer', 'timebar', 'dateline']);
+    }
+    assert.deepEqual(types(T, config, 0, ['promo']).slice(3), ['footer', 'banner', 'logo', 'timebar', 'dateline']);
+    assert.deepEqual(types(T, { ...config, logo: 'cable' }).slice(3, 6), ['tab', 'logo', 'footer']);
+  }
+  for (const T of [THEMES.black, THEMES.yellow]) assert.ok(!types(T, config).includes('promo'));
+  assert.deepEqual(types(THEMES.silver, { ...config, scrollMode: 'page' }), ['summary', 'weather', 'weather-panel', 'tab', 'promo']);
+  const own = { ...config, summaries: { titles: { promo: 'Ours' }, promos: [{ image: 'a.png' }, { image: 'b.png' }] } };
+  assert.deepEqual([0, 1, 2].map((t) => build(THEMES.silver, own, t).find((i) => i.type === 'promo').promo.image), ['a.png', 'b.png', 'a.png']);
+  assert.equal(build(THEMES.silver, own).find((i) => i.type === 'tab').text, 'Ours');
+});
+
 test('black genre style: its art and the banner headers are in assets', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'themes.js'), 'utf8');
   const THEMES = new Function('Layout', `${src}; return THEMES;`)(L);
