@@ -28,7 +28,8 @@ const THEMES = {
     messageHeights: [32, 48, 72, 94, 114, 136],
     expands: true,       // taller movie/sports rows and genre colours
     summaries: ['movies', 'sports', 'kids', 'hdtv', 'hotlist', 'plex', 'ppv', 'specials', 'ondemand', 'hotlistBanner',
-      'familyBanner', 'moviePicks', 'sportsBanner', 'tvguideBanner', 'group', 'events', 'promo', 'espanol'],
+      'familyBanner', 'moviePicks', 'sportsBanner', 'tvguideBanner', 'group', 'events', 'espanol'],
+    promo: true,         // the website promo in the station break
     logo: true,          // the logo panel in the station break
     specialCells: true,  // seasonal and promoted-show cells (lib/occasions.js)
     logoHeight: 116,
@@ -109,7 +110,8 @@ const THEMES = {
       expandKinds: ['movies', 'sports'],
       cellGenre: (g) => ({ movies: 'movies', ppv: 'movies', sports: 'sports' }[g] || ''), // no ppv or family bg art
       plainSummaries: true, // its Condensed Movie Summary is Gold's: og art, og badges, DIN Medium 18
-      summaries: ['movies', 'group', 'promo'],
+      summaries: ['movies', 'group'],
+      promo: true,
       logo: true,
       logoHeight: 72,
       copyrightTab: false,
@@ -156,7 +158,8 @@ const THEMES = {
     cellLine: 20,
     maxLines: 6,
     fixedSummaries: false,
-    summaries: ['movies', 'sports', 'kids', 'hdtv', 'plex', 'ppv', 'ondemand', 'source', 'group', 'events', 'promo', 'espanol'],
+    summaries: ['movies', 'sports', 'kids', 'hdtv', 'plex', 'ppv', 'ondemand', 'source', 'group', 'events', 'espanol'],
+    promo: true,         // the website promo in the station break
     titles: { plex: 'Movies on Digital Cable' }, // DigitalPlexHeader
     logo: true,
     specialCells: true,

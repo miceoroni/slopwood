@@ -511,7 +511,7 @@ const SUMMARY_COLORS = {
   moviePicks: 'purple', source: 'purple', tvguideBanner: 'red', events: 'olympics', group: 'sponsored', promo: 'red',
 };
 const DEFAULT_SCENES = ['movies', 'hotlistBanner', 'sports', 'familyBanner', 'kids', 'moviePicks', 'sportsBanner', 'hotlist', 'plex',
-  'tvguideBanner', 'ppv', 'source', 'specials', 'ondemand', 'group', 'events', 'promo', 'espanol'];
+  'tvguideBanner', 'ppv', 'source', 'specials', 'ondemand', 'group', 'events', 'espanol'];
 const TVGS_SHOWS = ['25things', 'bitesize', 'closeup', 'fashionteam', 'flicks', 'hollywoodonset', 'idolchat', 'infanity',
   'lookalike', 'opencall', 'readysetchange', 'realitychat', 'seeingstars', 'squareoff', 'starsfirstjob', 'sushitv',
   'the411', 'trapped', 'tvcandy', 'tvguidespecials', 'tvwatercooler', 'watchthis', 'whatsondvd'];
@@ -600,11 +600,6 @@ function summaryItems(kind) {
       const until = ev.until ? Date.parse(ev.until) : Infinity;
       if (now() >= until) return [];
       return [tab(ev.title || 'Events'), { type: 'events', ev }];
-    }
-    case 'promo': {
-      const promos = opts.promos && opts.promos.length ? opts.promos
-        : [{ image: config.logo === 'pop' ? 'promo_pop.png' : 'promo_tvgn.png' }];
-      return [tab(), { type: 'promo', promo: promos[turn % promos.length] }];
     }
     case 'espanol': {
       const sn = opts.espanol || {};
@@ -724,6 +719,21 @@ function summaries() {
   return out;
 }
 
+/**
+ * SBE Promo, the website promo that opens the station break. The original's schedules
+ * (grd_grid_schedule_detail) play it on every trip, after the summaries and before the copyright
+ * line and the logo; several promos take turns.
+ */
+function stationPromo() {
+  if (!T.promo || off('promo')) return [];
+  const opts = config.summaries || {};
+  const promos = opts.promos && opts.promos.length ? opts.promos
+    : [{ image: config.logo === 'pop' ? 'promo_pop.png' : 'promo_tvgn.png' }];
+  const text = (opts.titles || {}).promo || SUMMARY_TITLES.promo;
+  return [{ type: 'tab', color: SUMMARY_COLORS.promo, text, scene: 'promo' },
+    { type: 'promo', promo: promos[turn % promos.length], scene: 'promo', endOf: 'promo' }];
+}
+
 /** One full trip through the lineup, then summaries, weather and the station break. */
 function buildPass() {
   if (data.error) return [{ type: 'message', text: data.error }];
@@ -733,6 +743,7 @@ function buildPass() {
   for (const item of list) if (item.type === 'channel') item.row = ++row;
   list.push(...summaries());
   if (weather && !off('weather')) list.push({ type: 'weather' }, { type: 'weather-panel' });
+  list.push(...stationPromo());
   if (config.scrollMode === 'page') return list;
   const footer = !off('copyright') && (config.footer || '').replace(/@year/g, new Date(now()).getFullYear());
   if (footer && !T.copyrightTab) list.push({ type: 'footer', text: footer });

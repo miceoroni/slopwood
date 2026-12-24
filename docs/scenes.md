@@ -29,11 +29,10 @@ need settings simply don't appear until you set them up.
 | `ondemand` | Movie Summary | your `onDemand` titles, up to six |
 | `group` | SponsoredGroup Summary | the next three airings of `group.show` |
 | `events` | Banner Summary | an Olympics-style events panel from `events` |
-| `promo` | SBE Promo | "Visit us online at www.tvgn.tv" with a promo graphic |
 | `espanol` | Espanol Prevue Grid | your `espanol.channels` under "Programación en Español" |
 
 The black theme has only `movies`, the one summary its Gold package defined (`"blackStyle": "genre"`
-adds `group` and `promo`).
+adds `group`).
 
 How programmes are picked follows the original's stored procedures and settings:
 - **How far ahead:** a summary looks an hour ahead, then 90 minutes, then two hours, and stops at the
@@ -50,7 +49,7 @@ programmes a banner scene shows, 1 to 5.
 ```json
 "summaries": {
   "show": ["movies", "hotlistBanner", "sports", "familyBanner", "kids", "moviePicks", "sportsBanner", "hotlist", "plex",
-           "tvguideBanner", "ppv", "source", "specials", "ondemand", "group", "events", "promo", "espanol"],
+           "tvguideBanner", "ppv", "source", "specials", "ondemand", "group", "events", "espanol"],
   "perPass": 1,
   "banners": 5,
   "lookahead": { "sports": 360 },
@@ -74,8 +73,7 @@ programmes a banner scene shows, 1 to 5.
 - `premium` is a regular expression for the premium channels' call letters.
 - `events.logo` can be `olymp_nbc.png`, `olymp_usa.png`, `olymp_msnbc.png`, `olymp_cnbc.png`,
   `olymp_bravo.png`, `olymp_telemundo.png` or `olymp_hd.png`; the panel disappears after `until`.
-- `promos[].image` is a 720x72 picture in `assets/images` (`promo_tvgn.png` and `promo_pop.png` are
-  included). With no `promos`, the TV Guide (or Pop, with `"logo": "pop"`) one is shown.
+- `promos` and `titles.promo` are for the website promo in the [station break](#station-break).
 
 ## Message blocks
 
@@ -155,10 +153,23 @@ An upload is shown from then on, or joins the others if they take turns.
 
 ## Station break
 
-After the last channel (and any summary or banner, and the weather) the grid scrolls through: the `footer` line, the red banner, the logo, the
+After the last channel (and any summary or banner, and the weather) the grid scrolls through: the website promo, the `footer` line, the red banner, the logo, the
 time slots again and the date (the black theme has a logo panel only for Pop, a cable company or an
 uploaded logo, and its `footer` line comes after the banner). As in the 2009 captures, each red bar pushes the header's red part up
 as it arrives and then becomes the header; the clock box stays put.
+
+### Website promo
+
+"Visit us online at www.tvgn.tv" with a promo graphic (SBE Promo in the original) opens the station break after
+every trip through the channels. The original's schedules place it the same way: once per trip, after the summaries
+and just before the copyright line and the logo. It holds for 2 seconds (`pauses.promo`). The silver and blue themes
+have it, and black with `"blackStyle": "genre"`. In page mode it is a page of its own.
+
+- `summaries.promos` lists your own promos, which take turns. `image` is a 720x72 picture in `assets/images`
+  (`promo_tvgn.png` and `promo_pop.png` are included) and `channel` is optional tune-in text. With no `promos`, the
+  TV Guide (or Pop, with `"logo": "pop"`) one is shown.
+- `summaries.titles.promo` replaces the text of its tab.
+- `"disable": ["promo"]` turns it off. A `promo` left in `summaries.show` from an older `config.json` does nothing.
 
 ## Turning scenes off
 
@@ -169,6 +180,6 @@ List anything you don't want in `disable`:
 ```
 
 Names: any summary/banner key from the table under [Summaries and banners](#summaries-and-banners), plus `weather`, `messages` (your message blocks),
-`banner` (the red "You're watching" bar), `logo`, `copyright` (the `footer` line) and `dateline`.
+`promo` (the website promo), `banner` (the red "You're watching" bar), `logo`, `copyright` (the `footer` line) and `dateline`.
 The time-slot bar in the station break always stays, so the header can hand back to the listings.
 `summaries.show` still sets which scenes take turns and in what order; `disable` wins over it.
