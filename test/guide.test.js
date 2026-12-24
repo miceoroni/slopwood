@@ -1075,3 +1075,43 @@ test('output: the guide must not play its own output', () => {
   for (const [out, input] of [['udp://127.0.0.1:6768', 'udp://127.0.0.1:6767'], ['udp://192.168.1.9:6767', 'udp://0.0.0.0:6767'],
     ['', 'udp://0.0.0.0:6767'], ['udp://127.0.0.1:6767', 'http://127.0.0.1:6767/x.ts']]) assert.ok(!feeds(out, input), `${out} ${input}`);
 });
+
+const Mini = require('../lib/miniguide');
+
+test('mini guide: two channels a page, now and next, as recorded at 4:24', () => {
+  const channel = (number, name, ...programmes) => ({ id: name, name, number, programmes });
+  const channels = [
+    channel('48', 'DISNEY', p(at(16, 0), at(16, 30), { title: 'Over' }), p(at(16, 30), at(17, 0), { title: 'Hannah Montana' }), p(at(17, 0), at(17, 30), { title: 'Cory in the House' })),
+    channel('49', 'DARK', p(at(16, 0), at(23, 0), { title: 'Off Air' })),
+    channel('50', 'TVLAND', p(at(16, 0), at(17, 0), { title: 'Gunsmoke', shortTitle: 'Guns' }), p(at(17, 0), at(18, 0), { title: 'Gunsmoke' })),
+    channel('51', 'EMPTY'),
+    channel('55', 'A&E', p(at(16, 30), at(17, 0), { title: 'Parking Wars' })),
+  ];
+  const first = Mini.page(channels, 0, at(16, 24));
+  assert.deepEqual(first.lines[0], { channel: '48', name: 'DISNEY', shows: [{ time: '4:30p', title: 'Hannah Montana' }, { time: '5:00p', title: 'Cory in the House' }] });
+  assert.deepEqual(first.lines[1].shows, [{ time: '4:00p', title: 'Guns' }, { time: '5:00p', title: 'Gunsmoke' }]);
+  assert.deepEqual([first.next, first.ended], [3, false]);
+  // the first channel follows the last
+  const second = Mini.page(channels, first.next, at(16, 24));
+  assert.deepEqual([second.lines.map((l) => l.name), second.ended], [['A&E', 'DISNEY'], true]);
+  // before :18 the half hour that is on still counts
+  assert.equal(Mini.page(channels, 0, at(16, 10)).lines[0].shows[0].title, 'Over');
+  // nothing to show, one channel, or a list that has become shorter
+  assert.deepEqual(Mini.page([], 4, at(16, 24)).lines, []);
+  assert.deepEqual(Mini.page([channels[1], channels[3]], 0, at(16, 24)).lines, []);
+  assert.equal(Mini.page([channels[0]], 9, at(16, 24)).lines.length, 1);
+});
+
+test('mini guide settings are checked, merged and shipped at their defaults', () => {
+  const R = require('../lib/remote');
+  assert.equal(Mini.look('mini guide').look, 'red');
+  assert.equal(Mini.look('MINIGUIDEBLACK').look, 'black');
+  for (const other of ['', 'GRID 206', undefined, { top: 300, bottom: 480 }, 'constructor']) assert.equal(Mini.look(other), null);
+  assert.deepEqual(Mini.options({ seconds: 'x', messages: 'no' }), Mini.DEFAULTS);
+  const { patch } = R.validateSettings({ guide: 'Mini Guide', miniGuide: { seconds: '8', messages: [' On Now ', '', 5] } });
+  assert.deepEqual(patch, { guide: 'MINIGUIDE', miniGuide: { seconds: 8, messages: ['On Now', '5'] } });
+  assert.deepEqual(R.mergeSettings({ miniGuide: { seconds: 5, messages: ['a'] } }, { miniGuide: { seconds: 9 } }).miniGuide, { seconds: 9, messages: ['a'] });
+  for (const bad of [{ seconds: 1 }, { seconds: 'x' }, { messages: 'a' }]) assert.ok(R.validateSettings({ miniGuide: bad }).error, JSON.stringify(bad));
+  const shipped = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config.json'), 'utf8')).miniGuide;
+  assert.deepEqual(shipped, Mini.DEFAULTS);
+});

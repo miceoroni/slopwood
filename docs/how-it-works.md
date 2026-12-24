@@ -18,7 +18,8 @@ stands in for it, unless you add [your own copy](themes.md#arial-bold-for-the-ca
 
 ## Not reproduced
 
-- The graphics around the video: ad bars, lower thirds, mortises and the ticker.
+- The graphics around the video: ad bars, lower thirds, mortises and the ticker's news and sports lines (its
+  listings are the [mini guide](mini-guide.md)).
 - Pay-per-view order numbers, event codes and prices, which XMLTV has no fields for.
 - The ads and local promos that a cable company could put in the top half of the SWO guide.
 - The original layout of the Movie Picks banner. Its art and its rules are in the files, but no copy of

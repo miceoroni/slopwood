@@ -176,7 +176,9 @@ const GUIDE_NAMES = {
   GRIDSCROLLING164: 'GRID SCROLLING164', GRIDSCROLLING118: 'GRID SCROLLING118', GRIDSCROLLING90: 'GRID SCROLLING90',
   GRIDTRANSPARENT118: 'GRID TRANSPARENT118', GRIDPAGING118: 'GRID PAGING118', GRIDPAGING90: 'GRID PAGING90',
   GRIDFULLSCROLL: 'GRID FullScroll', GRIDOSM206: 'GRID OSM 206',
+  MINIGUIDE: 'Mini guide, red (2008)', MINIGUIDEBLACK: 'Mini guide, black (2010)',
 };
+const isMini = (key) => /^MINIGUIDE/.test(key);
 const THEME_GUIDE = { silver: [240, 460], black: [366, 456], yellow: [252, 484], blue: [252, 484] };
 
 function themeGuide(theme) {
@@ -197,12 +199,16 @@ function previewGuide() {
   const theme = (document.querySelector('input[name=theme]:checked') || {}).value || state.settings.theme;
   const [top, bottom] = guideLines($('guide-size').value, theme);
   const b = Math.min(480, bottom);
-  $('pv-video').setAttribute('height', top);
+  const mini = isMini($('guide-size').value);
+  $('mini-opts').classList.toggle('d-none', !mini);
+  $('guide-note').classList.toggle('d-none', mini);
+  $('scene-opts').classList.toggle('d-none', mini);
+  $('pv-video').setAttribute('height', mini ? 480 : top);
   $('pv-guide').setAttribute('y', top);
   $('pv-guide').setAttribute('height', Math.max(0, b - top));
   $('pv-guide').setAttribute('fill', { silver: '#b0b4ba', black: '#444', yellow: '#f2c46b', blue: '#728a9e' }[baseOf(theme)] || '#b0b4ba');
   $('pv-label').setAttribute('y', top / 2);
-  $('pv-label').textContent = top < 100 ? '' : state.settings.topHalf.mode === 'swo' ? 'SWO cycle' : 'video';
+  $('pv-label').textContent = top < 100 ? '' : state.settings.topHalf.mode === 'swo' && !mini ? 'SWO cycle' : 'video';
 }
 
 function showTopMode() {
@@ -247,6 +253,8 @@ function renderLayout() {
   $('guide-note').textContent = state.settings.customGuide
     ? 'config.json has a custom size (top/bottom lines); picking one here replaces it.'
     : 'The grid sizes stored in the original guide database. The video fills the space above the guide.';
+  $('mini-seconds').value = state.settings.miniGuide.seconds;
+  $('mini-messages').value = state.settings.miniGuide.messages.join('\n');
   previewGuide();
 
   const box = $('scenes');
@@ -567,7 +575,8 @@ for (const [id, on] of [['scenes-all', true], ['scenes-none', false]]) {
 $('layout-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const disable = [...$('scenes').querySelectorAll('input')].filter((c) => !c.checked).map((c) => c.value);
-  save('layout', 'Layout', { guide: $('guide-size').value, disable }, 'Guide size and scenes saved; the guide is restarting');
+  const miniGuide = { seconds: Number($('mini-seconds').value) || 6, messages: $('mini-messages').value.split('\n') };
+  save('layout', 'Layout', { guide: $('guide-size').value, disable, miniGuide }, 'Guide size and scenes saved; the guide is restarting');
 });
 for (const id of ['top-video', 'top-swo']) $(id).addEventListener('change', showTopMode);
 $('top-form').addEventListener('submit', (e) => {

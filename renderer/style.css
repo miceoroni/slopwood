@@ -290,6 +290,51 @@ body.enhanced #video-status { left: 110px; width: 500px; }
   font: 22px/24px 'DIN Bold 22', sans-serif; letter-spacing: 0; color: rgb(236 236 236); text-shadow: 2px 2px 0 #000; }
 #swo .text img { display: inline-block; position: static; height: 20px; vertical-align: top; } /* as recorded: level with the letters */
 
+/* The mini guide (guide "MINI GUIDE", lib/miniguide.js): a 90-line strip over a full-screen picture. */
+#mini { position: absolute; left: 0; top: 0; width: 720px; height: 90px; background: no-repeat 0 0; z-index: 1; }
+#mini[hidden], body.mini #viewport, body.mini #header, body.mini #enhanced-bars { display: none; }
+body.mini #guide { background: none; }
+body.mini.enhanced #video, body.mini.enhanced #video-status { left: 0; width: 100%; }
+#mini > div, #mini .line > div { position: absolute; white-space: nowrap; }
+#mini .ink { display: inline-block; }
+#mini .line, #mini .line > div { height: 20px; }
+#mini .who { display: flex; }
+/* a title too long for its column ends after the last word that fits, as in the grid's cells */
+#mini .line > .show { white-space: normal; overflow: hidden; overflow-wrap: anywhere; }
+
+/* 2008, measured from a recording of the Academy Awards arrivals: DIN Bold 16 throughout, no shadow */
+#mini.red { font: 16px/20px 'DIN Bold 16', sans-serif; letter-spacing: 1px; }
+#mini.red .clock { left: 0; width: 147px; top: 0; text-align: right; color: rgb(36 36 36); }
+#mini.red .title { left: 167px; width: 484px; top: -1px; height: 22px; text-align: center; overflow: hidden; }
+#mini.red .line { left: 0; top: 21px; width: 720px; }
+#mini.red .line + .line { top: 41px; }
+/* a long number or name starts further left instead of running into the time */
+#mini.red .who { left: 0; width: 186px; }
+#mini.red .who::before { content: ''; flex: 0 1 81px; }
+#mini.red .who .name { margin-left: 6px; }
+#mini.red .time.at0 { left: 191px; }
+#mini.red .show.at0 { left: 244px; width: 196px; }
+#mini.red .time.at1 { left: 446px; }
+#mini.red .show.at1 { left: 501px; width: 180px; }
+
+/* 2010, as stored: 17-pixel DIN Bold, the shows in DIN Medium */
+#mini.black { font: 17px/20px 'DIN Bold 17', sans-serif; letter-spacing: 0; }
+#mini.black .ink { text-shadow: 2px 2px 0 #000; }
+#mini.black .clock { left: 0; width: 148px; top: 0; height: 24px; line-height: 21px; text-align: right; font-size: 16px; font-family: 'DIN Bold 16', sans-serif; color: #fff; }
+#mini.black .title { top: -3px; height: 22px; text-align: center; }
+#mini.black .title.at0 { left: 167px; width: 266px; }
+#mini.black .title.at1 { left: 433px; width: 263px; }
+#mini.black .line { left: 0; top: 19px; width: 720px; height: 26px; }
+#mini.black .line + .line { top: 42px; }
+#mini.black .who { left: 10px; width: 154px; justify-content: flex-end; gap: 6px; color: #fff; }
+#mini.black .who .number { order: 1; min-width: 32px; text-align: right; }
+#mini.black .time { width: 58px; text-align: right; }
+#mini.black .time.at0 { left: 170px; }
+#mini.black .show { font-family: 'DIN Medium 17', sans-serif; }
+#mini.black .show.at0 { left: 233px; width: 189px; }
+#mini.black .time.at1 { left: 440px; }
+#mini.black .show.at1 { left: 505px; width: 175px; }
+
 /* The card's flicker filter (a vertical 1-2-1 blur, measured on a QEMU capture of the Tulsa card) runs
    over the text the engine draws, in every theme. The art and the badges stay sharp. */
 .ink, .channel div, .timebar span, #clock, .summarybar .ftext, .bar .ftext, .message .text,

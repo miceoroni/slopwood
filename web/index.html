@@ -166,7 +166,19 @@
                   <text id="pv-label" x="360" y="120" fill="#fff" font-size="40" text-anchor="middle" dominant-baseline="middle">video</text>
                 </svg>
               </div>
-              <div class="col-lg-8">
+              <div class="col-lg-8 d-none" id="mini-opts">
+                <p class="small text-body-secondary">The mini guide is the strip TV Guide Network showed over live programmes: full-screen
+                  video, with two channels at a time and what is on each now and next. Scenes, messages, weather, the logo, the
+                  SWO cycle and scrolling belong to the full guide and don't show here.</p>
+                <div class="mb-3">
+                  <label class="form-label" for="mini-seconds">Seconds for two channels</label>
+                  <input class="form-control" type="number" id="mini-seconds" min="2" max="60" step="0.5" style="max-width:8rem">
+                </div>
+                <label class="form-label" for="mini-messages">Text in the red bar</label>
+                <textarea class="form-control" id="mini-messages" rows="4" placeholder="Live at the Academy Awards with Lisa and Joey"></textarea>
+                <div class="form-text">One a line; they take turns. Blank: the "You're watching" text. The black one has "Now" and "Next" there instead.</div>
+              </div>
+              <div class="col-lg-8" id="scene-opts">
                 <div class="d-flex justify-content-between align-items-baseline">
                   <label class="form-label mb-2">Scenes shown</label>
                   <div class="small"><a href="#" id="scenes-all">all</a> · <a href="#" id="scenes-none">none</a></div>
