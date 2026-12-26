@@ -1233,3 +1233,20 @@ test('mini guide settings are checked, merged and shipped at their defaults', ()
   const shipped = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config.json'), 'utf8')).miniGuide;
   assert.deepEqual(shipped, Mini.DEFAULTS);
 });
+
+test('the downloaded app writes demo listings only where there are none of the user\'s own', () => {
+  const { wantsSample, inHome } = require('../lib/app-data');
+  const { writeSample } = require('../scripts/make-sample');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'guide-data-'));
+  try {
+    const file = path.join(inHome(dir), 'xmltv.xml');
+    assert.equal(wantsSample(file), true);
+    writeSample(file);
+    assert.equal(wantsSample(file), false);
+    assert.equal(wantsSample(file, Date.now() + 25 * 3600000), true); // a day later the demo is made again
+    fs.writeFileSync(file, '<?xml version="1.0"?>\n<tv generator-info-name="mine"></tv>');
+    assert.equal(wantsSample(file, Date.now() + 25 * 3600000), false);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

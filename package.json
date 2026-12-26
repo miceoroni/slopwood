@@ -1,6 +1,6 @@
 {
   "name": "hollywood-guide",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "TV Guide Network 'Hollywood' style scrolling listings, driven by XMLTV",
   "main": "main.js",
@@ -14,7 +14,8 @@
     "start": "electron .",
     "sample": "node scripts/make-sample.js",
     "test": "node --test",
-    "smoke": "node scripts/smoke.js"
+    "smoke": "node scripts/smoke.js",
+    "package": "node scripts/package.js"
   },
   "dependencies": {
     "bootstrap": "^5.3.8",
@@ -22,6 +23,7 @@
     "sax": "1.4.1"
   },
   "devDependencies": {
+    "@electron/packager": "^20.3.1",
     "electron": "^45.5.0"
   },
   "optionalDependencies": {
