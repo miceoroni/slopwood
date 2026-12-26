@@ -8,7 +8,9 @@ original software.
 
 ## Start
 
-You need [Node.js](https://nodejs.org) 22.12 or newer, on Windows, macOS or Linux.
+**Without installing anything else:** get the [download for Windows, macOS or Linux](docs/downloads.md).
+
+**From the source:** you need [Node.js](https://nodejs.org) 22.12 or newer, on Windows, macOS or Linux.
 
     npm install
     npm run sample    # makes demo listings; skip it if you have an xmltv.xml
@@ -43,6 +45,7 @@ See [Docker](docs/docker.md).
 
 | Page | What's in it |
 |---|---|
+| [Downloads](docs/downloads.md) | the ready-to-run versions, and where they keep your settings |
 | [Settings](docs/settings.md) | every `config.json` setting, guide and row heights, scrolling and pauses |
 | [How the grid scrolls](docs/scrolling.md) | speeds, header changes and pauses, as in the original programs |
 | [Themes](docs/themes.md) | the four looks, their variants, and the holiday cells |

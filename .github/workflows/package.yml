@@ -1,0 +1,61 @@
+name: Downloads
+# Builds the ready-to-run downloads and tries each one on its own system. They are kept with the run
+# (Actions > Downloads > the run > Artifacts); nothing is published from here.
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: downloads-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: windows-x64, os: windows-latest }
+          - { name: macos-arm64, os: macos-latest }
+          - { name: macos-x64, os: macos-15-intel }
+          - { name: linux-x64, os: ubuntu-latest }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run package
+      # what people download is what is tried, so unpack it first
+      - name: Unpack the download
+        run: |
+          mkdir unpacked
+          case "$RUNNER_OS" in
+            Windows) /c/Windows/System32/tar.exe -xf dist/*.zip -C unpacked; app=$(ls -d unpacked/*/"Hollywood Guide.exe") ;;
+            macOS) ditto -x -k dist/*.zip unpacked; app=$(ls -d unpacked/*/"Hollywood Guide.app"); codesign --verify --deep --strict "$app"; app="$app/Contents/MacOS/Hollywood Guide" ;;
+            Linux) tar -xzf dist/*.tar.gz -C unpacked; app=$(ls -d unpacked/*/hollywood-guide) ;;
+          esac
+          echo "GUIDE_APP=$app" >> "$GITHUB_ENV"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb
+      # the runner's Ubuntu doesn't let Chromium make its sandbox; see docs/downloads.md
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1280x800x24" npm run smoke -- --no-sandbox
+      - if: runner.os != 'Linux'
+        run: npm run smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          path: |
+            dist/*.zip
+            dist/*.tar.gz
+          archive: false # it is an archive already
+          if-no-files-found: error

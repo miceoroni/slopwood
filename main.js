@@ -19,11 +19,14 @@ const { createStats } = require('./lib/stats');
 const { readJson, watchFiles } = require('./lib/files');
 const { applyTheme } = require('./lib/custom-themes');
 const { moveOldFiles } = require('./lib/move-old');
+const AppData = require('./lib/app-data');
+const { writeSample } = require('./scripts/make-sample');
 
 const ROOT = __dirname;
-// Where config.json, messages.json, xmltv.xml and custom/ live: the app folder, unless GUIDE_DATA
-// names another one (the Docker image keeps them on a volume).
-const DATA = process.env.GUIDE_DATA ? path.resolve(process.env.GUIDE_DATA) : ROOT;
+// Where config.json, messages.json, xmltv.xml and custom/ live: the folder GUIDE_DATA names (the Docker image
+// keeps them on a volume), "Hollywood Guide" in the home folder for the downloaded app, or else this folder.
+const DATA = process.env.GUIDE_DATA ? path.resolve(process.env.GUIDE_DATA)
+  : app.isPackaged ? AppData.inHome(app.getPath('home')) : ROOT;
 const XMLTV = path.join(DATA, 'xmltv.xml');
 const MESSAGES = path.join(DATA, 'messages.json');
 const HOUR = 3600000;
@@ -37,7 +40,14 @@ else {
       if (!fs.existsSync(path.join(DATA, name))) fs.copyFileSync(path.join(ROOT, name), path.join(DATA, name));
     }
   } catch (err) {
-    console.warn(`GUIDE_DATA: ${err.message}`);
+    console.warn(`${DATA}: ${err.message}`);
+  }
+}
+if (app.isPackaged) {
+  try {
+    if (AppData.wantsSample(XMLTV)) writeSample(XMLTV);
+  } catch (err) {
+    console.warn(`demo listings: ${err.message}`);
   }
 }
 
@@ -67,7 +77,7 @@ async function readGuide() {
   const now = Date.now() + offset;
   try {
     if (!fs.existsSync(XMLTV)) {
-      return failed(DATA === ROOT ? 'xmltv.xml was not found in the guide folder' : 'xmltv.xml was not found in the data folder');
+      return failed(`xmltv.xml was not found in the ${DATA === ROOT ? 'guide' : app.isPackaged ? `"${path.basename(DATA)}"` : 'data'} folder`);
     }
     const channels = await parseXmltv(XMLTV, now - 6 * HOUR, now + 48 * HOUR);
     if (!channels.length) return failed('xmltv.xml has no channels');

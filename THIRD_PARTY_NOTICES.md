@@ -99,3 +99,11 @@ INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
 DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM OTHER
 DEALINGS IN THE FONT SOFTWARE.
+
+The ready-to-run downloads also contain Electron and Chromium (their licences are in LICENSE and LICENSES.chromium.html next to
+the program), and the packages in resources/app/node_modules, each with its own licence.
+
+On Windows and macOS they include the ffmpeg program from ffmpeg-static 5.3.0 (https://github.com/eugeneware/ffmpeg-static,
+release b6.1.1), unchanged and run as a separate program. ffmpeg is under the GNU General Public License, version 3 or later: see
+ffmpeg.LICENSE and ffmpeg.README beside it. Its source code is at https://ffmpeg.org and the builds' sources are linked from
+the ffmpeg-static page.

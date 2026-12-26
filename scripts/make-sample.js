@@ -3,18 +3,9 @@
 // unless run with --force.
 const fs = require('fs');
 const path = require('path');
-const out = path.join(process.env.GUIDE_DATA || path.join(__dirname, '..'), 'xmltv.xml');
-if (fs.existsSync(out) && !process.argv.includes('--force')) {
-  console.error('xmltv.xml already exists; use "npm run sample -- --force" to replace it.');
-  process.exit(1);
-}
-
-fs.mkdirSync(path.dirname(out), { recursive: true });
-
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const stamp = (ms) => `${new Date(ms).toISOString().replace(/[-:T]/g, '').slice(0, 14)} +0000`;
 const M = 60000;
-const base = Math.floor(Date.now() / (30 * M)) * 30 * M - 120 * M;
 
 const show = (title, mins = 30, extra = {}) => ({ title, mins, ...extra });
 const movie = (title, year, mins, rating, actors, desc) =>
@@ -40,31 +31,46 @@ const lineup = [
   ['PPV1', 100, [{ ...movie('Midnight Express Lane', '2025', 120, 'R', ['Ava Cole', 'Tom Reyes'], 'Two drivers, one last run.'), category: 'Pay-Per-View' }]],
 ];
 
-let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="sample">\n';
-for (const [name, num] of lineup) {
-  xml += `  <channel id="${name}"><display-name>${name}</display-name><display-name>${num}</display-name></channel>\n`;
-}
-for (const [name, , shows] of lineup) {
-  let t = base;
-  for (let i = 0; t < base + 36 * 60 * M; i++) {
-    const s = shows[i % shows.length];
-    xml += `  <programme channel="${name}" start="${stamp(t)}" stop="${stamp(t + s.mins * M)}">`
-      + `<title>${esc(s.title)}</title>`
-      + (s.short ? `<title>${esc(s.short)}</title>` : '')
-      + (s.sub ? `<sub-title>${esc(s.sub)}</sub-title>` : '')
-      + (s.desc ? `<desc>${esc(s.desc)}</desc>` : '')
-      + (s.actors ? `<credits>${s.actors.map((a) => `<actor>${esc(a)}</actor>`).join('')}</credits>` : '')
-      + (s.year ? `<date>${s.year}</date>` : '')
-      + (s.category ? `<category>${s.category}</category>` : '')
-      + (s.category === 'Pay-Per-View' ? '<category>Movie</category>' : '')
-      + (s.rating ? `<rating><value>${s.rating}</value></rating>` : '')
-      + Object.entries(s.stars || {}).map(([system, value]) => `<star-rating system="${system}"><value>${value}</value></star-rating>`).join('')
-      + (s.hd ? '<video><quality>HDTV</quality></video>' : '')
-      + (s.isNew ? '<new />' : '')
-      + (s.cc ? '<subtitles type="teletext" />' : '')
-      + '</programme>\n';
-    t += s.mins * M;
+function writeSample(out) {
+  const base = Math.floor(Date.now() / (30 * M)) * 30 * M - 120 * M;
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  let xml = '<?xml version="1.0" encoding="UTF-8"?>\n<tv generator-info-name="sample">\n';
+  for (const [name, num] of lineup) {
+    xml += `  <channel id="${name}"><display-name>${name}</display-name><display-name>${num}</display-name></channel>\n`;
   }
+  for (const [name, , shows] of lineup) {
+    let t = base;
+    for (let i = 0; t < base + 36 * 60 * M; i++) {
+      const s = shows[i % shows.length];
+      xml += `  <programme channel="${name}" start="${stamp(t)}" stop="${stamp(t + s.mins * M)}">`
+        + `<title>${esc(s.title)}</title>`
+        + (s.short ? `<title>${esc(s.short)}</title>` : '')
+        + (s.sub ? `<sub-title>${esc(s.sub)}</sub-title>` : '')
+        + (s.desc ? `<desc>${esc(s.desc)}</desc>` : '')
+        + (s.actors ? `<credits>${s.actors.map((a) => `<actor>${esc(a)}</actor>`).join('')}</credits>` : '')
+        + (s.year ? `<date>${s.year}</date>` : '')
+        + (s.category ? `<category>${s.category}</category>` : '')
+        + (s.category === 'Pay-Per-View' ? '<category>Movie</category>' : '')
+        + (s.rating ? `<rating><value>${s.rating}</value></rating>` : '')
+        + Object.entries(s.stars || {}).map(([system, value]) => `<star-rating system="${system}"><value>${value}</value></star-rating>`).join('')
+        + (s.hd ? '<video><quality>HDTV</quality></video>' : '')
+        + (s.isNew ? '<new />' : '')
+        + (s.cc ? '<subtitles type="teletext" />' : '')
+        + '</programme>\n';
+      t += s.mins * M;
+    }
+  }
+  fs.writeFileSync(out, `${xml}</tv>\n`);
 }
-fs.writeFileSync(out, `${xml}</tv>\n`);
-console.log(`Wrote ${out}`);
+
+if (require.main === module) {
+  const out = path.join(process.env.GUIDE_DATA || path.join(__dirname, '..'), 'xmltv.xml');
+  if (fs.existsSync(out) && !process.argv.includes('--force')) {
+    console.error('xmltv.xml already exists; use "npm run sample -- --force" to replace it.');
+    process.exit(1);
+  }
+  writeSample(out);
+  console.log(`Wrote ${out}`);
+}
+
+module.exports = { writeSample };

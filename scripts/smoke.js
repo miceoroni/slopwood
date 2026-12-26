@@ -2,6 +2,7 @@
 // Runs the real guide for a short while and checks it from the outside: npm run smoke
 // It uses its own data folder and ports, so it can run next to a guide that is in use. On a machine
 // without a screen, start it with xvfb-run. Options after -- go to Electron (e.g. -- --no-sandbox).
+// GUIDE_APP=<program> checks a packaged app (npm run package) instead of this folder.
 const { spawn, execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -52,7 +53,8 @@ async function run() {
   execFileSync(process.execPath, [path.join(__dirname, 'make-sample.js')], { env });
   fs.cpSync(path.join(ROOT, 'examples', 'themes', 'ocean'), path.join(DATA, 'custom', 'themes', 'ocean'), { recursive: true });
 
-  app = spawn(require('electron'), [ROOT, '--enable-logging', ...process.argv.slice(2)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const [program, ...where] = process.env.GUIDE_APP ? [path.resolve(process.env.GUIDE_APP)] : [require('electron'), ROOT];
+  app = spawn(program, [...where, '--enable-logging', ...process.argv.slice(2)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   for (const s of [app.stdout, app.stderr]) s.on('data', (d) => { output += d; });
   sender = spawn(findFfmpeg(), ['-loglevel', 'error', '-re', '-f', 'lavfi', '-i', 'testsrc=size=720x480:rate=30', '-f', 'lavfi', '-i', 'sine',
     '-c:v', 'mpeg2video', '-b:v', '2M', '-c:a', 'mp2', '-f', 'mpegts', `${VIDEO}?pkt_size=1316`], { stdio: 'inherit' });
