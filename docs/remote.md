@@ -14,7 +14,7 @@ saved is marked **not saved** in the menu; saving another section doesn't lose t
   default. A small preview shows where the video and the guide go;
 - choose what the **top half of the screen** shows: the video or the [SWO cycle](top-half.md), with its screens,
   artwork and times;
-- switch between **scrolling, Tulsa scrolling and paging**. For either kind of scrolling you set the speed and the pauses, including
+- switch between **scrolling and paging**. For scrolling you set the speed (the original's 0 to 9) and the pauses, including
   **pause every N rows** (`pauses.everyRows`, counted from the top of the lineup, for
   `pauses.seconds`). For paging you set the seconds per page;
 - switch **scenes** on and off: each summary, banner and station-break piece. This writes

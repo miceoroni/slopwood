@@ -2,16 +2,13 @@
   "theme": "silver",
   "blackStyle": "gold",
   "guide": "",
-  "scrollMode": "continuous",
-  "scrollSpeed": 22,
-  "tulsa": {
-    "lines": 1,
-    "fields": 3
-  },
+  "scrollMode": "scroll",
+  "speed": 2,
   "pageSeconds": 7,
   "pauses": {
     "seconds": 3,
     "eachRow": false,
+    "screenful": false,
     "everyRows": 0,
     "expandedRows": false,
     "messages": false,

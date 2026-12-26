@@ -44,6 +44,7 @@ See [Docker](docs/docker.md).
 | Page | What's in it |
 |---|---|
 | [Settings](docs/settings.md) | every `config.json` setting, guide and row heights, scrolling and pauses |
+| [How the grid scrolls](docs/scrolling.md) | speeds, header changes and pauses, as in the original programs |
 | [Themes](docs/themes.md) | the four looks, their variants, and the holiday cells |
 | [Your own themes](docs/custom-themes.md) | a theme folder with your artwork, colors, fonts and sizes |
 | [Scenes, messages and weather](docs/scenes.md) | summaries, banners, your own messages, the weather, the station break |

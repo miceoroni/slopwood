@@ -301,7 +301,7 @@ function startRemoteControl() {
       if (patch.zap2it) restartZap2it();
       // theme and input are read when the page starts: start it again (it restarts the video)
       if ((patch.theme || patch.video || patch.logo || patch.guide !== undefined || patch.disable || patch.blueHeader || patch.topHalf
-        || patch.scrollMode || patch.scrollSpeed || patch.tulsa || patch.pageSeconds || patch.pauses) && win && !win.isDestroyed()) {
+        || patch.scrollMode || patch.speed !== undefined || patch.pageSeconds || patch.pauses) && win && !win.isDestroyed()) {
         stats.configChanged();
         win.reload();
       }

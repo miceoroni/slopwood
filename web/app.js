@@ -67,7 +67,6 @@ function keepUnsaved(render) {
   previewWeather();
   showTopMode();
   showScrollMode();
-  showTulsaRate();
 }
 
 function toast(text, ok = true) {
@@ -283,26 +282,19 @@ function renderLayout() {
   }
 }
 
-const PAUSE_FLAGS = ['eachRow', 'expandedRows', 'messages', 'weather', 'logo'];
+const PAUSE_FLAGS = ['eachRow', 'screenful', 'expandedRows', 'messages', 'weather', 'logo'];
 function showScrollMode() {
   const page = $('mode-page').checked;
-  const tulsa = $('mode-tulsa').checked;
-  $('tulsa-opts').classList.toggle('d-none', !tulsa);
-  $('speed-opts').classList.toggle('d-none', tulsa);
   $('scroll-opts').classList.toggle('d-none', page);
   $('page-opts').classList.toggle('d-none', !page);
-}
-function showTulsaRate() {
-  const rate = (60000 / 1001) * Number($('tulsa-lines').value) / Number($('tulsa-fields').value);
-  $('tulsa-rate').textContent = Number.isFinite(rate) && rate > 0 ? `${rate.toFixed(1)} lines a second.` : '';
 }
 function renderScroll() {
   const st = state.settings;
   $(`mode-${st.scrollMode}`).checked = true;
-  $('scroll-speed').value = st.scrollSpeed;
-  $('tulsa-lines').value = st.tulsa.lines;
-  $('tulsa-fields').value = st.tulsa.fields;
-  showTulsaRate();
+  $('speed').replaceChildren(...state.speeds.map(({ lines, fields, rate }, i) =>
+    Object.assign(new Option(`${i} (${rate.toFixed(1)} lines/s)`, i),
+      { title: `${lines} line${lines > 1 ? 's' : ''} every ${fields} field${fields > 1 ? 's' : ''}` })));
+  $('speed').value = st.speed;
   $('page-secs').value = st.pageSeconds;
   $('pause-rows').value = st.pauses.everyRows || 0;
   $('pause-secs').value = st.pauses.seconds || 3;
@@ -551,18 +543,15 @@ $('weather-form').addEventListener('submit', (e) => {
 });
 for (const id of ['weather-panel', 'weather-sponsors']) $(id).addEventListener('change', previewWeather);
 $('guide-size').addEventListener('change', previewGuide);
-for (const id of ['mode-page', 'mode-continuous', 'mode-tulsa']) $(id).addEventListener('change', showScrollMode);
-for (const id of ['tulsa-lines', 'tulsa-fields']) $(id).addEventListener('input', showTulsaRate);
+for (const id of ['mode-page', 'mode-scroll']) $(id).addEventListener('change', showScrollMode);
 $('scroll-form').addEventListener('submit', (e) => {
   e.preventDefault();
   const pauses = { everyRows: Number($('pause-rows').value) || 0, seconds: Number($('pause-secs').value) || 3 };
   for (const k of PAUSE_FLAGS) pauses[k] = $(`pause-${k}`).checked;
-  const mode = ['page', 'tulsa'].find((m) => $(`mode-${m}`).checked) || 'continuous';
+  const scrollMode = $('mode-page').checked ? 'page' : 'scroll';
   save('scroll', 'Scrolling', {
-    scrollMode: mode, tulsa: { lines: Number($('tulsa-lines').value) || 1, fields: Number($('tulsa-fields').value) || 3 },
-    scrollSpeed: Number($('scroll-speed').value) || 22,
-    pageSeconds: Number($('page-secs').value) || 7, pauses,
-  }, `${{ page: 'Paging', tulsa: 'Tulsa scrolling', continuous: 'Scrolling' }[mode]} saved; the guide is restarting`);
+    scrollMode, speed: Number($('speed').value), pageSeconds: Number($('page-secs').value) || 7, pauses,
+  }, `${scrollMode === 'page' ? 'Paging' : 'Scrolling'} saved; the guide is restarting`);
 });
 document.addEventListener('change', (e) => { if (e.target.name === 'theme') previewGuide(); });
 for (const [id, on] of [['scenes-all', true], ['scenes-none', false]]) {
